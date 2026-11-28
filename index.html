@@ -151,6 +151,7 @@
 
         /* Rest of the provided Styles */
         .grid-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 25px; margin-bottom: 35px; }
+        .top-widgets-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 25px; margin-top: 30px; }
         .card { background: var(--surface); padding: 25px; border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--border); position: relative; overflow: hidden; }
         .card::before { content: ''; position: absolute; top: 0; left: 0; width: 4px; height: 100%; background: var(--accent); }
         .card h3 { font-size: 0.85rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; margin-bottom: 8px; }
@@ -263,6 +264,28 @@
                 <div class="card"><h3>Total Items</h3><div class="value" id="dash-total-items">0</div></div>
                 <div class="card interactive" onclick="scrollToLowStock()">
                     <h3>⚠️ Low Stock Alerts</h3><div class="value" id="dash-low">0</div>
+                </div>
+            </div>
+
+            <div class="top-widgets-grid">
+                <div>
+                    <h2 style="color: var(--primary); margin-bottom:15px;">🏆 Top 5 Most Sold Products</h2>
+                    <div class="table-container" style="border-top: 4px solid var(--accent);">
+                        <table>
+                            <thead><tr><th>Product</th><th>Qty Sold</th><th>Total Sales Value</th></tr></thead>
+                            <tbody id="dash-top-sold-table"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div>
+                    <h2 style="color: var(--primary); margin-bottom:15px;">📥 Top 5 Most Purchased Products</h2>
+                    <div class="table-container" style="border-top: 4px solid var(--primary);">
+                        <table>
+                            <thead><tr><th>Product</th><th>Qty Bought</th><th>Total Purchase Cost</th></tr></thead>
+                            <tbody id="dash-top-purchased-table"></tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
             
@@ -787,11 +810,12 @@
             document.getElementById('purch-date').value = entry.date;
             document.getElementById('purch-supp').value = entry.supplier || '';
 
+            const savedPrice = entry.purchPriceAtEntry !== undefined ? entry.purchPriceAtEntry : '';
             document.getElementById('purchases-items-container').innerHTML = `
                 <div class="form-row purch-item-row">
                     <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required>${window.dropdownOpts}</select></div>
                     <div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1" value="${entry.qty}"></div>
-                    <div class="form-group" style="grid-column: 1 / -1;"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div>
+                    <div class="form-group" style="grid-column: 1 / -1;"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" value="${savedPrice}" placeholder="Leave blank to keep current cost"></div>
                 </div>`;
 
             const selectEl = document.querySelector('#purchases-items-container .purch-item-select');
@@ -834,6 +858,77 @@
             }
         }
 
+        function renderTopSoldWidget() {
+            const tbody = document.getElementById('dash-top-sold-table');
+            if (!tbody) return;
+
+            const soldMap = {};
+            (app.sales || []).forEach(s => {
+                const key = String(s.itemId);
+                const qty = parseInt(s.qty) || 0;
+                const priceFallback = qty * (parseFloat(s.priceAtSale) || 0);
+                const value = !isNaN(parseFloat(s.total)) ? parseFloat(s.total) : priceFallback;
+
+                if (!soldMap[key]) {
+                    soldMap[key] = { itemId: s.itemId, qtySold: 0, totalValue: 0 };
+                }
+                soldMap[key].qtySold += qty;
+                soldMap[key].totalValue += value;
+            });
+
+            const topSold = Object.values(soldMap)
+                .filter(entry => entry.qtySold > 0 || entry.totalValue > 0)
+                .sort((a, b) => (b.qtySold - a.qtySold) || (b.totalValue - a.totalValue))
+                .slice(0, 5);
+
+            if (topSold.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; padding:20px; color:var(--text-muted);">No sales recorded yet</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = topSold.map(entry => {
+                const name = getItemName(entry.itemId);
+                return `<tr><td><b>${name}</b></td><td style="font-weight:bold;">${entry.qtySold.toLocaleString()}</td><td style="color:var(--success); font-weight:bold;">${formatMoney(entry.totalValue)}</td></tr>`;
+            }).join('');
+        }
+
+        function renderTopPurchasedWidget() {
+            const tbody = document.getElementById('dash-top-purchased-table');
+            if (!tbody) return;
+
+            const purchMap = {};
+            (app.purchases || []).forEach(p => {
+                const key = String(p.itemId);
+                const qty = parseInt(p.qty) || 0;
+                const invItem = app.inventory.find(i => String(i.id) === key);
+                const unitCost = p.purchPriceAtEntry !== undefined && !isNaN(parseFloat(p.purchPriceAtEntry))
+                    ? parseFloat(p.purchPriceAtEntry)
+                    : (invItem ? (parseFloat(invItem.purchPrice) || 0) : 0);
+                const cost = qty * unitCost;
+
+                if (!purchMap[key]) {
+                    purchMap[key] = { itemId: p.itemId, qtyBought: 0, totalCost: 0 };
+                }
+                purchMap[key].qtyBought += qty;
+                purchMap[key].totalCost += cost;
+            });
+
+            const topPurchased = Object.values(purchMap)
+                .filter(entry => entry.qtyBought > 0 || entry.totalCost > 0)
+                .sort((a, b) => (b.qtyBought - a.qtyBought) || (b.totalCost - a.totalCost))
+                .slice(0, 5);
+
+            if (topPurchased.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; padding:20px; color:var(--text-muted);">No stock entries recorded yet</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = topPurchased.map(entry => {
+                const name = getItemName(entry.itemId);
+                return `<tr><td><b>${name}</b></td><td style="font-weight:bold;">${entry.qtyBought.toLocaleString()}</td><td style="font-weight:bold;">${formatMoney(entry.totalCost)}</td></tr>`;
+            }).join('');
+        }
+
         function renderDashboard() {
             const totalValue = app.inventory.reduce((sum, i) => sum + ((parseFloat(i.price) || 0) * (parseInt(i.qty) || 0)), 0);
             const totalItems = app.inventory.length;
@@ -841,6 +936,9 @@
             document.getElementById('dash-total-value').innerText = formatMoney(totalValue);
             document.getElementById('dash-total-items').innerText = totalItems.toLocaleString();
             document.getElementById('dash-low').innerText = low.length;
+
+            renderTopSoldWidget();
+            renderTopPurchasedWidget();
             
             document.getElementById('dash-loans-table').innerHTML = (app.loans || []).map(l => `
                 <tr>
@@ -1157,6 +1255,9 @@
                 existingEntry.supplier = supplier;
                 existingEntry.itemId = newItemId;
                 existingEntry.qty = newQty;
+                if (!isNaN(customPurchPrice)) {
+                    existingEntry.purchPriceAtEntry = customPurchPrice;
+                }
 
                 saveToCloud();
                 alert("Stock entry updated and inventory adjusted!");
@@ -1179,13 +1280,17 @@
                     if(!isNaN(customPurchPrice)) {
                         item.purchPrice = customPurchPrice; // Update master inventory
                     }
-                    app.purchases.push({ 
+                    const purchaseRecord = { 
                         id: Date.now().toString() + index, 
                         date: date, 
                         itemId: id, 
                         qty, 
                         supplier: supplier 
-                    }); 
+                    };
+                    if (!isNaN(customPurchPrice)) {
+                        purchaseRecord.purchPriceAtEntry = customPurchPrice;
+                    }
+                    app.purchases.push(purchaseRecord); 
                     processed++;
                 }
             });
