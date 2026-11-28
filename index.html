@@ -283,8 +283,9 @@
                 <h1>Inventory Management</h1>
                 <input type="text" id="searchInput" class="form-control" placeholder="🔍 Search..." style="width: 300px;" onkeyup="renderInventory()">
             </div>
-            <div class="panel">
-                <h3>Add New Product</h3>
+            <div class="panel" id="inventory-panel">
+                <div class="edit-banner" id="inv-edit-banner">✏️ Editing Product — Update Type or item fields below and click Save Changes.</div>
+                <h3 id="inv-form-title">Add New Product</h3>
                 <form id="add-item-form">
                     <datalist id="list-types"></datalist><datalist id="list-dims"></datalist>
                     <div class="form-row">
@@ -302,11 +303,11 @@
                     </div>
                     
                     <div class="form-row">
-                        <div class="form-group"><label>Quantity</label><input type="number" id="item-qty" class="form-control" required></div>
+                        <div class="form-group"><label id="item-qty-label">Quantity</label><input type="number" id="item-qty" class="form-control" required></div>
                         <div class="form-group"><label>Location</label><select id="item-loc" class="form-control" required><option value="Store">Store</option><option value="Cambridge">Cambridge</option></select></div>
                     </div>
                     
-                    <button type="submit" class="btn btn-primary">Add / Update Item</button>
+                    <button type="submit" id="btn-submit-item" class="btn btn-primary">Add / Update Item</button>
                     <button type="button" class="btn btn-outline" id="cancel-btn" style="display:none; margin-left:10px;" onclick="resetForm()">Cancel</button>
                 </form>
             </div>
@@ -481,8 +482,9 @@
         let isDataSynced = false; 
 
         // ==========================================
-        // EDIT STATE TRACKING FOR SALES & PURCHASES
+        // EDIT STATE TRACKING
         // ==========================================
+        let editingItemId = null;
         let editingSaleId = null;
         let editingPurchaseId = null;
         
@@ -714,6 +716,36 @@
             resetPurchasesFormUI();
         }
 
+        function renameProductType(oldType) {
+            const input = prompt(`Rename product type "${oldType}" to:`, oldType);
+            if (input === null) return;
+            const newType = input.trim();
+            if (!newType) {
+                alert("Product type cannot be blank.");
+                return;
+            }
+            if (newType === oldType) return;
+
+            let updatedCount = 0;
+            app.inventory.forEach(item => {
+                if ((item.type || "").toLowerCase() === oldType.toLowerCase()) {
+                    item.type = newType;
+                    updatedCount++;
+                }
+            });
+
+            if (updatedCount > 0) {
+                if (editingItemId) {
+                    const editingItem = app.inventory.find(i => i.id == editingItemId);
+                    if (editingItem) {
+                        document.getElementById('item-type').value = editingItem.type;
+                    }
+                }
+                saveToCloud();
+                alert(`Updated "${oldType}" to "${newType}" across ${updatedCount} item(s).`);
+            }
+        }
+
         function renderDashboard() {
             const valCam = app.inventory.filter(i => i.location === 'Cambridge').reduce((sum, i) => sum + (i.price * i.qty), 0);
             const valStore = app.inventory.filter(i => i.location === 'Store').reduce((sum, i) => sum + (i.price * i.qty), 0);
@@ -748,7 +780,8 @@
             let html = '';
             Object.keys(groups).sort().forEach(type => {
                 const items = groups[type].sort((a,b) => (a.dimensions||"").localeCompare(b.dimensions||"", undefined, {numeric:true}));
-                html += `<div class="group-header" onclick="this.nextElementSibling.classList.toggle('open')"><div><span style="font-weight:bold; color:var(--primary);">📂 ${type}</span></div><div style="font-size:0.9rem;">${items.length} Items ▼</div></div><div class="group-details"><div class="table-container"><table><thead><tr><th>Dim</th><th>Thick/Len</th><th>Loc</th><th>Price</th><th style="text-align:center;">Cost Added</th><th>Qty</th><th>Actions</th></tr></thead><tbody>${items.map(i => `<tr><td><b>${i.dimensions}</b></td><td>${i.thickness} / ${i.length}</td><td><span class="badge">${i.location}</span></td><td>${formatMoney(i.price)}</td><td style="text-align:center;">${i.purchPrice ? '✅' : '-'}</td><td style="color:${i.qty<LOW_STOCK_THRESHOLD?'var(--danger)':'inherit'}; font-weight:bold;">${i.qty}</td><td><button class="btn btn-warning btn-sm" onclick="duplicateItem('${i.id}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="delItem('${i.id}')">Del</button></td></tr>`).join('')}</tbody></table></div></div>`;
+                const escapedType = type.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+                html += `<div class="group-header" onclick="this.nextElementSibling.classList.toggle('open')"><div><span style="font-weight:bold; color:var(--primary);">📂 ${type}</span></div><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); renameProductType('${escapedType}')">✏️ Rename Type</button><span style="font-size:0.9rem;">${items.length} Items ▼</span></div></div><div class="group-details"><div class="table-container"><table><thead><tr><th>Dim</th><th>Thick/Len</th><th>Loc</th><th>Price</th><th style="text-align:center;">Cost Added</th><th>Qty</th><th>Actions</th></tr></thead><tbody>${items.map(i => `<tr><td><b>${i.dimensions}</b></td><td>${i.thickness} / ${i.length}</td><td><span class="badge">${i.location}</span></td><td>${formatMoney(i.price)}</td><td style="text-align:center;">${i.purchPrice ? '✅' : '-'}</td><td style="color:${i.qty<LOW_STOCK_THRESHOLD?'var(--danger)':'inherit'}; font-weight:bold;">${i.qty}</td><td><button class="btn btn-warning btn-sm" onclick="duplicateItem('${i.id}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="delItem('${i.id}')">Del</button></td></tr>`).join('')}</tbody></table></div></div>`;
             });
             document.getElementById('inventory-container').innerHTML = html || '<div style="padding:20px;">No items.</div>';
             const types = [...new Set(app.inventory.map(i => i.type))].sort(); document.getElementById('list-types').innerHTML = types.map(t=>`<option value="${t}">`).join('');
@@ -814,13 +847,21 @@
         function duplicateItem(id) {
             const item = app.inventory.find(i => i.id == id);
             if(!item) return;
+            editingItemId = item.id;
+            document.getElementById('inventory-panel').classList.add('editing-active');
+            document.getElementById('inv-edit-banner').style.display = 'block';
+            document.getElementById('inv-form-title').innerText = 'Edit Product';
+            document.getElementById('item-qty-label').innerText = 'Current Quantity';
+            document.getElementById('btn-submit-item').innerText = 'Save Changes';
+            document.getElementById('btn-submit-item').className = 'btn btn-warning';
+
             document.getElementById('item-type').value = item.type; 
             document.getElementById('item-dim').value = item.dimensions; 
             document.getElementById('item-thick').value = item.thickness; 
             document.getElementById('item-len').value = item.length; 
             document.getElementById('item-purch-price').value = item.purchPrice || ''; 
             document.getElementById('item-price').value = item.price; 
-            document.getElementById('item-qty').value = 0; 
+            document.getElementById('item-qty').value = item.qty; 
             document.getElementById('item-loc').value = item.location;
             document.getElementById('cancel-btn').style.display = 'inline-block'; window.scrollTo({top:0, behavior:'smooth'});
         }
@@ -835,9 +876,29 @@
             const purchPrice = parseFloat(document.getElementById('item-purch-price').value); 
             const price = parseFloat(document.getElementById('item-price').value);
             const qty = parseInt(document.getElementById('item-qty').value);
+
+            if (editingItemId) {
+                const targetItem = app.inventory.find(i => i.id == editingItemId);
+                if (targetItem) {
+                    targetItem.type = type;
+                    targetItem.dimensions = dim;
+                    targetItem.thickness = thick;
+                    targetItem.length = len;
+                    targetItem.location = loc;
+                    targetItem.price = price;
+                    targetItem.qty = isNaN(qty) ? targetItem.qty : qty;
+                    if (!isNaN(purchPrice)) {
+                        targetItem.purchPrice = purchPrice;
+                    }
+                    saveToCloud();
+                    resetForm();
+                    return;
+                }
+            }
             
             const exist = app.inventory.find(i => (i.type||"").toLowerCase()===type.toLowerCase() && (i.dimensions||"").toLowerCase()===dim.toLowerCase() && (i.thickness||"").toLowerCase()===thick.toLowerCase() && (i.length||"").toLowerCase()===len.toLowerCase() && (i.location||"").toLowerCase()===loc.toLowerCase());
             if(exist) { 
+                exist.type = type;
                 exist.qty += qty; 
                 exist.price = price; 
                 if(!isNaN(purchPrice)) {
@@ -1109,7 +1170,13 @@
             }).join('');
         }
 
-        function delItem(id) { if(confirm("Delete?")) { app.inventory = app.inventory.filter(i => i.id != id); saveToCloud(); } }
+        function delItem(id) {
+            if(confirm("Delete?")) {
+                if (editingItemId == id) resetForm();
+                app.inventory = app.inventory.filter(i => i.id != id);
+                saveToCloud();
+            }
+        }
         function deleteSale(saleId) {
             if(confirm("Delete sale and return stock?")) {
                 if (editingSaleId === saleId) resetSalesFormUI();
@@ -1166,7 +1233,18 @@
             }
         }
 
-        function resetForm() { document.getElementById('add-item-form').reset(); document.getElementById('item-loc').selectedIndex = 0; document.getElementById('cancel-btn').style.display = 'none'; }
+        function resetForm() {
+            editingItemId = null;
+            document.getElementById('inventory-panel').classList.remove('editing-active');
+            document.getElementById('inv-edit-banner').style.display = 'none';
+            document.getElementById('inv-form-title').innerText = 'Add New Product';
+            document.getElementById('item-qty-label').innerText = 'Quantity';
+            document.getElementById('btn-submit-item').innerText = 'Add / Update Item';
+            document.getElementById('btn-submit-item').className = 'btn btn-primary';
+            document.getElementById('add-item-form').reset();
+            document.getElementById('item-loc').selectedIndex = 0;
+            document.getElementById('cancel-btn').style.display = 'none';
+        }
         function wipeData() { if(confirm("Delete ALL data?")) { app = { inventory: [], sales: [], purchases: [], loans: [] }; saveToCloud(); } }
         function exportCSV() { let csv = "Type,Dim,Thick,Len,Loc,Price,Qty,Total\n" + app.inventory.map(i => `${i.type},${i.dimensions},${i.thickness},${i.length},${i.location},${i.price},${i.qty},${i.price*i.qty}`).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = 'Stock.csv'; a.click(); }
 
