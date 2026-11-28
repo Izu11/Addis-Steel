@@ -182,7 +182,7 @@
         td { padding: 16px 20px; border-bottom: 1px solid var(--border); color: var(--text-main); font-size: 0.95rem; }
         tr:hover td { background-color: #f8fafc; }
 
-        .group-header { background: #f8fafc; padding: 18px 25px; cursor: pointer; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+        .group-header { background: #f8fafc; padding: 18px 25px; cursor: pointer; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
         .group-details { display: none; background: white; border-bottom: 1px solid var(--border); }
         .group-details.open { display: block; }
         .flex-between { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; }
@@ -763,7 +763,10 @@
                 <div class="panel" style="padding:0; overflow:hidden; margin-bottom:20px;">
                     <div class="group-header" onclick="this.nextElementSibling.classList.toggle('open')">
                         <div><b>📅 ${date}</b></div>
-                        <div style="color:var(--success); font-weight:bold;">Total: ${formatMoney(total)} ▼</div>
+                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                            <span style="color:var(--success); font-weight:bold;">Total: ${formatMoney(total)} ▼</span>
+                            <button type="button" class="btn btn-danger btn-sm" onclick="event.stopPropagation(); deleteSalesByDate('${date}')">🗑️ Delete Date</button>
+                        </div>
                     </div>
                     <div class="group-details">
                         <div class="table-container">
@@ -786,7 +789,10 @@
                 <div class="panel" style="padding:0; overflow:hidden; margin-bottom:20px;">
                     <div class="group-header" onclick="this.nextElementSibling.classList.toggle('open')">
                         <div><b>📅 ${date}</b></div>
-                        <div style="font-size:0.9rem;">${groups[date].length} Entries ▼</div>
+                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                            <span style="font-size:0.9rem;">${groups[date].length} Entries ▼</span>
+                            <button type="button" class="btn btn-danger btn-sm" onclick="event.stopPropagation(); deletePurchasesByDate('${date}')">🗑️ Delete Date</button>
+                        </div>
                     </div>
                     <div class="group-details">
                         <div class="table-container">
@@ -1125,6 +1131,38 @@
                 }
             }
         }
+
+        // --- BULK DELETE BY DATE (DOES NOT CHANGE STOCK) ---
+        function deleteSalesByDate(date) {
+            const count = app.sales.filter(s => s.date === date).length;
+            if (count === 0) return;
+            if (confirm(`Delete all ${count} sale record(s) for ${date}? Stock quantities will NOT be changed.`)) {
+                if (editingSaleId) {
+                    const activeSale = app.sales.find(s => s.id === editingSaleId);
+                    if (activeSale && activeSale.date === date) {
+                        resetSalesFormUI();
+                    }
+                }
+                app.sales = app.sales.filter(s => s.date !== date);
+                saveToCloud();
+            }
+        }
+
+        function deletePurchasesByDate(date) {
+            const count = app.purchases.filter(p => p.date === date).length;
+            if (count === 0) return;
+            if (confirm(`Delete all ${count} stock entry record(s) for ${date}? Stock quantities will NOT be changed.`)) {
+                if (editingPurchaseId) {
+                    const activeEntry = app.purchases.find(p => p.id === editingPurchaseId);
+                    if (activeEntry && activeEntry.date === date) {
+                        resetPurchasesFormUI();
+                    }
+                }
+                app.purchases = app.purchases.filter(p => p.date !== date);
+                saveToCloud();
+            }
+        }
+
         function resetForm() { document.getElementById('add-item-form').reset(); document.getElementById('item-loc').selectedIndex = 0; document.getElementById('cancel-btn').style.display = 'none'; }
         function wipeData() { if(confirm("Delete ALL data?")) { app = { inventory: [], sales: [], purchases: [], loans: [] }; saveToCloud(); } }
         function exportCSV() { let csv = "Type,Dim,Thick,Len,Loc,Price,Qty,Total\n" + app.inventory.map(i => `${i.type},${i.dimensions},${i.thickness},${i.length},${i.location},${i.price},${i.qty},${i.price*i.qty}`).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = 'Stock.csv'; a.click(); }
