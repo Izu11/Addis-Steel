@@ -158,6 +158,8 @@
         .card.interactive::before { background: var(--danger); }
         .card.interactive:hover { background-color: #fef2f2; }
         .panel { background: var(--surface); padding: 30px; border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--border); margin-bottom: 30px; }
+        .panel.editing-active { border: 2px solid var(--warning); background-color: #fffbeb; }
+        .edit-banner { display: none; background: var(--warning); color: white; padding: 8px 14px; border-radius: 6px; font-weight: 600; font-size: 0.9rem; margin-bottom: 18px; }
         .form-group { margin-bottom: 20px; }
         .form-group label { display: block; margin-bottom: 8px; font-weight: 600; font-size: 0.9rem; color: var(--text-main); }
         .form-control { width: 100%; padding: 12px 16px; border: 2px solid var(--border); border-radius: 8px; font-size: 1rem; background: #f8fafc; }
@@ -310,7 +312,8 @@
 
         <section id="sales" class="section">
             <h1>Sales Management</h1>
-            <div class="panel">
+            <div class="panel" id="sales-panel">
+                <div class="edit-banner" id="sale-edit-banner">✏️ Editing Existing Sale Record — Stock will adjust automatically on save.</div>
                 <form id="sales-form">
                     <div class="form-row">
                         <div class="form-group"><label>Date</label><input type="date" id="sale-date" class="form-control" required></div>
@@ -325,8 +328,11 @@
                         </div>
                     </div>
                     
-                    <button type="button" class="btn btn-outline btn-sm" onclick="addSaleRow()" style="margin-bottom:15px; width:100%; border: 2px dashed var(--border);">+ Add Another Product</button>
-                    <button type="submit" class="btn btn-success" style="width:100%;">Confirm Sale</button>
+                    <button type="button" id="btn-add-sale-row" class="btn btn-outline btn-sm" onclick="addSaleRow()" style="margin-bottom:15px; width:100%; border: 2px dashed var(--border);">+ Add Another Product</button>
+                    <div style="display:flex; gap:10px;">
+                        <button type="submit" id="btn-submit-sale" class="btn btn-success" style="flex:1;">Confirm Sale</button>
+                        <button type="button" id="btn-cancel-sale-edit" class="btn btn-outline" style="display:none;" onclick="cancelSaleEdit()">Cancel Edit</button>
+                    </div>
                 </form>
             </div>
             <div class="flex-between">
@@ -342,7 +348,8 @@
 
         <section id="purchases" class="section">
             <h1>Stock Entry</h1>
-            <div class="panel">
+            <div class="panel" id="purchases-panel">
+                <div class="edit-banner" id="purch-edit-banner">✏️ Editing Existing Stock Entry — Inventory quantity will adjust automatically on save.</div>
                 <form id="purchase-form">
                     <div class="form-row">
                         <div class="form-group"><label>Date</label><input type="date" id="purch-date" class="form-control" required></div>
@@ -357,8 +364,11 @@
                         </div>
                     </div>
                     
-                    <button type="button" class="btn btn-outline btn-sm" onclick="addPurchaseRow()" style="margin-bottom:15px; width:100%; border: 2px dashed var(--border);">+ Add Another Product</button>
-                    <button type="submit" class="btn btn-primary" style="width:100%;">Add Stock</button>
+                    <button type="button" id="btn-add-purch-row" class="btn btn-outline btn-sm" onclick="addPurchaseRow()" style="margin-bottom:15px; width:100%; border: 2px dashed var(--border);">+ Add Another Product</button>
+                    <div style="display:flex; gap:10px;">
+                        <button type="submit" id="btn-submit-purch" class="btn btn-primary" style="flex:1;">Add Stock</button>
+                        <button type="button" id="btn-cancel-purch-edit" class="btn btn-outline" style="display:none;" onclick="cancelPurchaseEdit()">Cancel Edit</button>
+                    </div>
                 </form>
             </div>
             <div class="flex-between">
@@ -466,19 +476,25 @@
         // SAFETY LOCK: Prevents overwriting database
         // ==========================================
         let isDataSynced = false; 
+
+        // ==========================================
+        // EDIT STATE TRACKING FOR SALES & PURCHASES
+        // ==========================================
+        let editingSaleId = null;
+        let editingPurchaseId = null;
         
         // GLOBAL VARIABLE FOR DROPDOWNS
         window.dropdownOpts = ""; 
 
         const firebaseConfig = {
-    apiKey: "AIzaSyC_vAEfamk6fcaSsRbLiXyqajCgMXWpKI0",
-    authDomain: "addis-steel.firebaseapp.com",
-    projectId: "addis-steel",
-    storageBucket: "addis-steel.firebasestorage.app",
-    messagingSenderId: "245855987866",
-    appId: "1:245855987866:web:c2b784f3618431aa419723",
-    measurementId: "G-9TMZVTLGBG"
-  };
+            apiKey: "AIzaSyC_vAEfamk6fcaSsRbLiXyqajCgMXWpKI0",
+            authDomain: "addis-steel.firebaseapp.com",
+            projectId: "addis-steel",
+            storageBucket: "addis-steel.firebasestorage.app",
+            messagingSenderId: "245855987866",
+            appId: "1:245855987866:web:c2b784f3618431aa419723",
+            measurementId: "G-9TMZVTLGBG"
+        };
         firebase.initializeApp(firebaseConfig);
         const db = firebase.firestore();
         let app = { inventory: [], sales: [], purchases: [], loans: [] };
@@ -569,8 +585,9 @@
         function formatMoney(n) { return 'ETB ' + parseFloat(n).toLocaleString('en-ET', {minimumFractionDigits:2}); }
         function getItemName(id) { const i = app.inventory.find(x => x.id == id); return i ? `${i.type} ${i.dimensions} (${i.thickness})` : 'Unknown'; }
 
-        // --- NEW MULTI-ROW FUNCTIONS WITH REMOVE BUTTONS ---
+        // --- MULTI-ROW FUNCTIONS WITH REMOVE BUTTONS ---
         function addSaleRow() {
+            if (editingSaleId) return;
             const container = document.getElementById('sales-items-container');
             const row = document.createElement('div');
             row.className = 'form-row sale-item-row';
@@ -581,6 +598,7 @@
         }
 
         function addPurchaseRow() {
+            if (editingPurchaseId) return;
             const container = document.getElementById('purchases-items-container');
             const row = document.createElement('div');
             row.className = 'form-row purch-item-row';
@@ -588,6 +606,109 @@
             row.style.paddingTop = "15px";
             row.innerHTML = `<div class="form-group"><label>Product</label><select class="form-control purch-item-select" required>${window.dropdownOpts}</select></div><div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1"></div><div class="form-group" style="grid-column: 1 / -1;"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div><div style="grid-column: 1 / -1; text-align: right; margin-top: -10px; margin-bottom: 10px;"><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('.purch-item-row').remove()">❌ Remove</button></div>`;
             container.appendChild(row);
+        }
+
+        function resetSalesFormUI() {
+            editingSaleId = null;
+            document.getElementById('sales-form').reset();
+            document.getElementById('sales-panel').classList.remove('editing-active');
+            document.getElementById('sale-edit-banner').style.display = 'none';
+            document.getElementById('btn-add-sale-row').style.display = 'block';
+            document.getElementById('btn-submit-sale').innerText = 'Confirm Sale';
+            document.getElementById('btn-submit-sale').className = 'btn btn-success';
+            document.getElementById('btn-cancel-sale-edit').style.display = 'none';
+
+            document.getElementById('sales-items-container').innerHTML = `
+                <div class="form-row sale-item-row">
+                    <div class="form-group"><label>Product</label><select class="form-control sale-item-select" required>${window.dropdownOpts}</select></div>
+                    <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1"></div>
+                    <div class="form-group" style="grid-column: 1 / -1;"><label>Custom Unit Price (Opt)</label><input type="number" step="0.01" class="form-control sale-item-price" placeholder="Leave blank to use default"></div>
+                </div>`;
+            setDates();
+        }
+
+        function resetPurchasesFormUI() {
+            editingPurchaseId = null;
+            document.getElementById('purchase-form').reset();
+            document.getElementById('purchases-panel').classList.remove('editing-active');
+            document.getElementById('purch-edit-banner').style.display = 'none';
+            document.getElementById('btn-add-purch-row').style.display = 'block';
+            document.getElementById('btn-submit-purch').innerText = 'Add Stock';
+            document.getElementById('btn-submit-purch').className = 'btn btn-primary';
+            document.getElementById('btn-cancel-purch-edit').style.display = 'none';
+
+            document.getElementById('purchases-items-container').innerHTML = `
+                <div class="form-row purch-item-row">
+                    <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required>${window.dropdownOpts}</select></div>
+                    <div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1"></div>
+                    <div class="form-group" style="grid-column: 1 / -1;"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div>
+                </div>`;
+            setDates();
+        }
+
+        function editSale(saleId) {
+            const sale = app.sales.find(s => s.id === saleId);
+            if (!sale) return;
+
+            editingSaleId = saleId;
+            document.getElementById('sales-panel').classList.add('editing-active');
+            document.getElementById('sale-edit-banner').style.display = 'block';
+            document.getElementById('btn-add-sale-row').style.display = 'none';
+            document.getElementById('btn-submit-sale').innerText = 'Update Sale';
+            document.getElementById('btn-submit-sale').className = 'btn btn-warning';
+            document.getElementById('btn-cancel-sale-edit').style.display = 'inline-block';
+
+            document.getElementById('sale-date').value = sale.date;
+            document.getElementById('sale-customer').value = sale.customer || '';
+
+            const unitPrice = sale.priceAtSale !== undefined ? sale.priceAtSale : (sale.qty ? (sale.total / sale.qty) : '');
+            document.getElementById('sales-items-container').innerHTML = `
+                <div class="form-row sale-item-row">
+                    <div class="form-group"><label>Product</label><select class="form-control sale-item-select" required>${window.dropdownOpts}</select></div>
+                    <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1" value="${sale.qty}"></div>
+                    <div class="form-group" style="grid-column: 1 / -1;"><label>Unit Price (ETB)</label><input type="number" step="0.01" class="form-control sale-item-price" value="${unitPrice}" placeholder="Leave blank to use default"></div>
+                </div>`;
+
+            const selectEl = document.querySelector('#sales-items-container .sale-item-select');
+            selectEl.value = sale.itemId;
+
+            document.getElementById('sales-panel').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function cancelSaleEdit() {
+            resetSalesFormUI();
+        }
+
+        function editPurchase(pId) {
+            const entry = app.purchases.find(p => p.id === pId);
+            if (!entry) return;
+
+            editingPurchaseId = pId;
+            document.getElementById('purchases-panel').classList.add('editing-active');
+            document.getElementById('purch-edit-banner').style.display = 'block';
+            document.getElementById('btn-add-purch-row').style.display = 'none';
+            document.getElementById('btn-submit-purch').innerText = 'Update Stock Entry';
+            document.getElementById('btn-submit-purch').className = 'btn btn-warning';
+            document.getElementById('btn-cancel-purch-edit').style.display = 'inline-block';
+
+            document.getElementById('purch-date').value = entry.date;
+            document.getElementById('purch-supp').value = entry.supplier || '';
+
+            document.getElementById('purchases-items-container').innerHTML = `
+                <div class="form-row purch-item-row">
+                    <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required>${window.dropdownOpts}</select></div>
+                    <div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1" value="${entry.qty}"></div>
+                    <div class="form-group" style="grid-column: 1 / -1;"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div>
+                </div>`;
+
+            const selectEl = document.querySelector('#purchases-items-container .purch-item-select');
+            selectEl.value = entry.itemId;
+
+            document.getElementById('purchases-panel').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function cancelPurchaseEdit() {
+            resetPurchasesFormUI();
         }
 
         function renderDashboard() {
@@ -649,7 +770,7 @@
                             <table>
                                 <thead><tr><th>Client</th><th>Item</th><th>Qty</th><th>Total</th><th></th></tr></thead>
                                 <tbody>
-                                    ${groups[date].map(s => `<tr><td>${s.customer||'-'}</td><td>${getItemName(s.itemId)}</td><td>${s.qty}</td><td>${formatMoney(s.total)}</td><td style="display:flex; gap:5px;"><button class="btn btn-primary btn-sm" onclick="printReceipt('${s.id}')">Print</button><button class="btn btn-danger btn-sm" onclick="deleteSale('${s.id}')">Delete</button></td></tr>`).join('')}
+                                    ${groups[date].map(s => `<tr><td>${s.customer||'-'}</td><td>${getItemName(s.itemId)}</td><td>${s.qty}</td><td>${formatMoney(s.total)}</td><td style="display:flex; gap:5px;"><button class="btn btn-warning btn-sm" onclick="editSale('${s.id}')">Edit</button><button class="btn btn-primary btn-sm" onclick="printReceipt('${s.id}')">Print</button><button class="btn btn-danger btn-sm" onclick="deleteSale('${s.id}')">Delete</button></td></tr>`).join('')}
                                 </tbody>
                             </table>
                         </div>
@@ -672,7 +793,7 @@
                             <table>
                                 <thead><tr><th>Supplier</th><th>Item</th><th>Qty Added</th><th></th></tr></thead>
                                 <tbody>
-                                    ${groups[date].map(p => `<tr><td>${p.supplier||'-'}</td><td>${getItemName(p.itemId)}</td><td>${p.qty}</td><td><button class="btn btn-danger btn-sm" onclick="deletePurchase('${p.id}')">Delete</button></td></tr>`).join('')}
+                                    ${groups[date].map(p => `<tr><td>${p.supplier||'-'}</td><td>${getItemName(p.itemId)}</td><td>${p.qty}</td><td style="display:flex; gap:5px;"><button class="btn btn-warning btn-sm" onclick="editPurchase('${p.id}')">Edit</button><button class="btn btn-danger btn-sm" onclick="deletePurchase('${p.id}')">Delete</button></td></tr>`).join('')}
                                 </tbody>
                             </table>
                         </div>
@@ -719,13 +840,73 @@
             saveToCloud(); resetForm();
         });
 
-        // --- MULTI-ITEM SALES SUBMIT ---
+        // --- MULTI-ITEM & EDIT SALES SUBMIT ---
         document.getElementById('sales-form').addEventListener('submit', e => {
             e.preventDefault();
             const date = document.getElementById('sale-date').value;
             const customer = document.getElementById('sale-customer').value;
+
+            // HANDLE EDITING EXISTING SALE
+            if (editingSaleId) {
+                const existingSale = app.sales.find(s => s.id === editingSaleId);
+                if (!existingSale) {
+                    alert("Original sale record could not be found.");
+                    resetSalesFormUI();
+                    return;
+                }
+
+                const row = document.querySelector('.sale-item-row');
+                const newItemId = row.querySelector('.sale-item-select').value;
+                const newQty = parseInt(row.querySelector('.sale-item-qty').value);
+                const customPrice = parseFloat(row.querySelector('.sale-item-price').value);
+
+                if (!newItemId || isNaN(newQty) || newQty < 1) {
+                    alert("Please select a valid product and quantity.");
+                    return;
+                }
+
+                const oldItem = app.inventory.find(i => i.id == existingSale.itemId);
+                const newItem = app.inventory.find(i => i.id == newItemId);
+
+                if (!newItem) {
+                    alert("Selected product not found in inventory.");
+                    return;
+                }
+
+                // 1. Temporarily refund old quantity
+                if (oldItem) {
+                    oldItem.qty += parseInt(existingSale.qty);
+                }
+
+                // 2. Verify sufficient stock for updated quantity
+                if (newItem.qty < newQty) {
+                    // Rollback refund if insufficient stock
+                    if (oldItem) {
+                        oldItem.qty -= parseInt(existingSale.qty);
+                    }
+                    alert(`Not enough stock for ${newItem.dimensions}! Available: ${newItem.qty + (oldItem && oldItem.id === newItem.id ? parseInt(existingSale.qty) : 0)}`);
+                    return;
+                }
+
+                // 3. Deduct new quantity and update record
+                newItem.qty -= newQty;
+                const finalPrice = !isNaN(customPrice) ? customPrice : newItem.price;
+
+                existingSale.date = date;
+                existingSale.customer = customer;
+                existingSale.itemId = newItemId;
+                existingSale.qty = newQty;
+                existingSale.priceAtSale = finalPrice;
+                existingSale.total = newQty * finalPrice;
+
+                saveToCloud();
+                alert("Sale updated and stock adjusted!");
+                resetSalesFormUI();
+                return;
+            }
+
+            // HANDLE NEW SALE CREATION
             const rows = document.querySelectorAll('.sale-item-row');
-            
             let allValid = true;
             let itemsToProcess = [];
             
@@ -761,26 +942,67 @@
                 
                 saveToCloud(); 
                 alert("Sales Recorded! View 'Sales History' to print full invoice."); 
-                e.target.reset(); 
-                
-                // Reset to single row
-                document.getElementById('sales-items-container').innerHTML = `
-                    <div class="form-row sale-item-row">
-                        <div class="form-group"><label>Product</label><select class="form-control sale-item-select" required>${window.dropdownOpts}</select></div>
-                        <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1"></div>
-                        <div class="form-group" style="grid-column: 1 / -1;"><label>Custom Unit Price (Opt)</label><input type="number" step="0.01" class="form-control sale-item-price" placeholder="Leave blank to use default"></div>
-                    </div>`;
-                setDates(); 
+                resetSalesFormUI();
             }
         });
 
-        // --- MULTI-ITEM PURCHASES SUBMIT ---
+        // --- MULTI-ITEM & EDIT PURCHASES SUBMIT ---
         document.getElementById('purchase-form').addEventListener('submit', e => {
             e.preventDefault(); 
             const date = document.getElementById('purch-date').value;
             const supplier = document.getElementById('purch-supp').value;
+
+            // HANDLE EDITING EXISTING PURCHASE
+            if (editingPurchaseId) {
+                const existingEntry = app.purchases.find(p => p.id === editingPurchaseId);
+                if (!existingEntry) {
+                    alert("Original stock entry could not be found.");
+                    resetPurchasesFormUI();
+                    return;
+                }
+
+                const row = document.querySelector('.purch-item-row');
+                const newItemId = row.querySelector('.purch-item-select').value;
+                const newQty = parseInt(row.querySelector('.purch-item-qty').value);
+                const customPurchPrice = parseFloat(row.querySelector('.purch-item-price').value);
+
+                if (!newItemId || isNaN(newQty) || newQty < 1) {
+                    alert("Please select a valid product and quantity.");
+                    return;
+                }
+
+                const oldItem = app.inventory.find(i => i.id == existingEntry.itemId);
+                const newItem = app.inventory.find(i => i.id == newItemId);
+
+                if (!newItem) {
+                    alert("Selected product not found in inventory.");
+                    return;
+                }
+
+                // 1. Subtract old added quantity
+                if (oldItem) {
+                    oldItem.qty -= parseInt(existingEntry.qty);
+                }
+
+                // 2. Add new quantity and update purchase price if provided
+                newItem.qty += newQty;
+                if (!isNaN(customPurchPrice)) {
+                    newItem.purchPrice = customPurchPrice;
+                }
+
+                existingEntry.date = date;
+                existingEntry.supplier = supplier;
+                existingEntry.itemId = newItemId;
+                existingEntry.qty = newQty;
+
+                saveToCloud();
+                alert("Stock entry updated and inventory adjusted!");
+                resetPurchasesFormUI();
+                return;
+            }
+
+            // HANDLE NEW PURCHASE CREATION
             const rows = document.querySelectorAll('.purch-item-row');
-            
             let processed = 0;
             rows.forEach((row, index) => {
                 const id = row.querySelector('.purch-item-select').value;
@@ -808,16 +1030,7 @@
             if(processed > 0) {
                 saveToCloud(); 
                 alert("Stock Added!"); 
-                e.target.reset(); 
-                
-                // Reset to single row
-                document.getElementById('purchases-items-container').innerHTML = `
-                    <div class="form-row purch-item-row">
-                        <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required>${window.dropdownOpts}</select></div>
-                        <div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1"></div>
-                        <div class="form-group" style="grid-column: 1 / -1;"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div>
-                    </div>`;
-                setDates();
+                resetPurchasesFormUI();
             }
         });
 
@@ -890,6 +1103,7 @@
         function delItem(id) { if(confirm("Delete?")) { app.inventory = app.inventory.filter(i => i.id != id); saveToCloud(); } }
         function deleteSale(saleId) {
             if(confirm("Delete sale and return stock?")) {
+                if (editingSaleId === saleId) resetSalesFormUI();
                 const sale = app.sales.find(s => s.id === saleId);
                 if(sale) {
                     const item = app.inventory.find(i => i.id === sale.itemId);
@@ -901,6 +1115,7 @@
         }
         function deletePurchase(pId) {
             if(confirm("Delete stock entry? Qty will be deducted from inventory.")) {
+                if (editingPurchaseId === pId) resetPurchasesFormUI();
                 const entry = app.purchases.find(p => p.id === pId);
                 if(entry) {
                     const item = app.inventory.find(i => i.id === entry.itemId);
@@ -914,9 +1129,8 @@
         function wipeData() { if(confirm("Delete ALL data?")) { app = { inventory: [], sales: [], purchases: [], loans: [] }; saveToCloud(); } }
         function exportCSV() { let csv = "Type,Dim,Thick,Len,Loc,Price,Qty,Total\n" + app.inventory.map(i => `${i.type},${i.dimensions},${i.thickness},${i.length},${i.location},${i.price},${i.qty},${i.price*i.qty}`).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = 'Stock.csv'; a.click(); }
 
-        // --- NEW: BACKUP & RESTORE FUNCTIONS ---
+        // --- BACKUP & RESTORE FUNCTIONS ---
         function exportDatabaseJSON() {
-            // Converts the entire app object into a formatted JSON string
             const dataStr = JSON.stringify(app, null, 2);
             const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
             const exportFileDefaultName = 'BirhanSteel_Backup_' + new Date().toISOString().split('T')[0] + '.json';
@@ -935,11 +1149,9 @@
             reader.onload = function(e) {
                 try {
                     const importedData = JSON.parse(e.target.result);
-                    // Basic validation to ensure it looks like our app data
                     if(importedData && typeof importedData === 'object') {
                         if(confirm("Are you SURE you want to restore this backup? This will OVERWRITE the current live database.")) {
                             app = importedData;
-                            // Ensure arrays exist in case of old backup format
                             if(!app.inventory) app.inventory = [];
                             if(!app.sales) app.sales = [];
                             if(!app.purchases) app.purchases = [];
@@ -954,7 +1166,6 @@
                 } catch(err) {
                     alert("Error reading backup file. Make sure it is a valid JSON file.");
                 }
-                // Reset file input so the same file can be selected again if needed
                 event.target.value = '';
             };
             reader.readAsText(file);
@@ -981,6 +1192,21 @@
             
             const total = sales.reduce((sum,s) => sum+s.total, 0);
             const html = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Daily Sales Report: ${filterDate}</h3></div><table class="report-table"><thead><tr><th>Client</th><th>Item</th><th>Qty</th><th>Total</th></tr></thead><tbody>${sales.map(s => `<tr><td>${s.customer||'-'}</td><td>${getItemName(s.itemId)}</td><td>${s.qty}</td><td>${formatMoney(s.total)}</td></tr>`).join('')}</tbody></table><h3 style="text-align:right;">Total: ${formatMoney(total)}</h3></div>`;
+            document.getElementById('print-area').innerHTML = html; window.print();
+        }
+
+        function printFilteredPurchaseHistory() {
+            const filterDate = document.getElementById('filter-purch-date').value;
+            if (!filterDate) {
+                alert("Please select a date to print.");
+                return;
+            }
+            const entries = app.purchases.filter(p => p.date === filterDate);
+            if (entries.length === 0) {
+                alert("No stock entries found for this date.");
+                return;
+            }
+            const html = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Daily Stock Entry Report: ${filterDate}</h3></div><table class="report-table"><thead><tr><th>Supplier</th><th>Item</th><th>Qty Added</th></tr></thead><tbody>${entries.map(p => `<tr><td>${p.supplier||'-'}</td><td>${getItemName(p.itemId)}</td><td>${p.qty}</td></tr>`).join('')}</tbody></table></div>`;
             document.getElementById('print-area').innerHTML = html; window.print();
         }
         
