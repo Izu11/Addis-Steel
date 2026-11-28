@@ -268,7 +268,10 @@
             </div>
 
             <div id="low-stock-section" style="display:none; margin-top:40px;">
-                <h2 style="color: var(--danger); margin-bottom:15px;">⚠️ Items Needing Reorder</h2>
+                <div class="flex-between" style="margin-bottom:15px;">
+                    <h2 style="color: var(--danger); margin-bottom:0;">⚠️ Items Needing Reorder</h2>
+                    <button type="button" class="btn btn-outline" onclick="printReorderList()">🖨️ Print Reorder List</button>
+                </div>
                 <div class="table-container" style="border-top: 4px solid var(--danger);">
                     <table><thead><tr><th>Product</th><th>Dimensions</th><th>Thick</th><th>Location</th><th>Qty Left</th></tr></thead><tbody id="dash-low-stock-table"></tbody></table>
                 </div>
@@ -1207,6 +1210,54 @@
                 event.target.value = '';
             };
             reader.readAsText(file);
+        }
+
+        function printReorderList() {
+            const date = new Date().toLocaleDateString();
+            const lowItems = app.inventory
+                .filter(i => i.qty < LOW_STOCK_THRESHOLD)
+                .sort((a, b) => {
+                    const typeCmp = (a.type || "").localeCompare(b.type || "");
+                    if (typeCmp !== 0) return typeCmp;
+                    const dimCmp = (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true });
+                    if (dimCmp !== 0) return dimCmp;
+                    return (a.thickness || "").localeCompare(b.thickness || "", undefined, { numeric: true });
+                });
+
+            if (lowItems.length === 0) {
+                alert("No items are below the low stock threshold right now.");
+                return;
+            }
+
+            const rows = lowItems.map(i => {
+                const suggestedOrder = Math.max(0, LOW_STOCK_THRESHOLD - i.qty);
+                return `<tr><td>${i.type}</td><td>${i.dimensions}</td><td>${i.thickness} / ${i.length || '-'}</td><td>${i.location}</td><td style="font-weight:bold; color:#b91c1c;">${i.qty}</td><td>${suggestedOrder}</td></tr>`;
+            }).join('');
+
+            const html = `
+                <div class="report-box">
+                    <div class="report-header">
+                        <h2>ADDIS STEEL SUPPLIER</h2>
+                        <h3>Reorder List (Stock Below ${LOW_STOCK_THRESHOLD})</h3>
+                        <p>Generated: ${date} | Total Items: ${lowItems.length}</p>
+                    </div>
+                    <table class="report-table">
+                        <thead>
+                            <tr>
+                                <th>Product</th>
+                                <th>Dimensions</th>
+                                <th>Thick / Len</th>
+                                <th>Location</th>
+                                <th>Qty Left</th>
+                                <th>Suggested Order</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>`;
+
+            document.getElementById('print-area').innerHTML = html;
+            window.print();
         }
 
         function printReceipt(id) {
