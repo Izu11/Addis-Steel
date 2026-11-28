@@ -312,8 +312,7 @@
                     </div>
                     
                     <div class="form-row">
-                        <div class="form-group"><label id="item-qty-label">Quantity</label><input type="number" id="item-qty" class="form-control" required></div>
-                        <div class="form-group"><label>Location</label><select id="item-loc" class="form-control" required><option value="Store">Store</option><option value="Cambridge">Cambridge</option></select></div>
+                        <div class="form-group" style="grid-column: 1 / -1;"><label id="item-qty-label">Quantity</label><input type="number" id="item-qty" class="form-control" required></div>
                     </div>
                     
                     <button type="submit" id="btn-submit-item" class="btn btn-primary">Add / Update Item</button>
@@ -856,7 +855,7 @@
 
             if(low.length > 0) {
                 document.getElementById('low-stock-section').style.display = 'block';
-                document.getElementById('dash-low-stock-table').innerHTML = low.map(i => `<tr><td><b>${i.type}</b></td><td>${i.dimensions}</td><td>${i.thickness}</td><td><span class="badge">${i.location}</span></td><td style="color:var(--danger); font-weight:bold;">${i.qty}</td></tr>`).join('');
+                document.getElementById('dash-low-stock-table').innerHTML = low.map(i => `<tr><td><b>${i.type}</b></td><td>${i.dimensions}</td><td>${i.thickness}</td><td><span class="badge">${i.location || '-'}</span></td><td style="color:var(--danger); font-weight:bold;">${i.qty}</td></tr>`).join('');
             } else { document.getElementById('low-stock-section').style.display = 'none'; }
         }
 
@@ -870,7 +869,7 @@
             Object.keys(groups).sort().forEach(type => {
                 const items = groups[type].sort((a,b) => (a.dimensions||"").localeCompare(b.dimensions||"", undefined, {numeric:true}));
                 const escapedType = type.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-                html += `<div class="group-header" onclick="this.nextElementSibling.classList.toggle('open')"><div><span style="font-weight:bold; color:var(--primary);">📂 ${type}</span></div><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); renameProductType('${escapedType}')">✏️ Rename Type</button><span style="font-size:0.9rem;">${items.length} Items ▼</span></div></div><div class="group-details"><div class="table-container"><table><thead><tr><th>Dim</th><th>Thick/Len</th><th>Loc</th><th>Price</th><th style="text-align:center;">Cost Added</th><th>Qty</th><th>Actions</th></tr></thead><tbody>${items.map(i => `<tr><td><b>${i.dimensions}</b></td><td>${i.thickness} / ${i.length}</td><td><span class="badge">${i.location}</span></td><td>${formatMoney(i.price)}</td><td style="text-align:center;">${i.purchPrice ? '✅' : '-'}</td><td style="color:${i.qty<LOW_STOCK_THRESHOLD?'var(--danger)':'inherit'}; font-weight:bold;">${i.qty}</td><td><button class="btn btn-warning btn-sm" onclick="duplicateItem('${i.id}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="delItem('${i.id}')">Del</button></td></tr>`).join('')}</tbody></table></div></div>`;
+                html += `<div class="group-header" onclick="this.nextElementSibling.classList.toggle('open')"><div><span style="font-weight:bold; color:var(--primary);">📂 ${type}</span></div><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); renameProductType('${escapedType}')">✏️ Rename Type</button><span style="font-size:0.9rem;">${items.length} Items ▼</span></div></div><div class="group-details"><div class="table-container"><table><thead><tr><th>Dim</th><th>Thick/Len</th><th>Price</th><th style="text-align:center;">Cost Added</th><th>Qty</th><th>Actions</th></tr></thead><tbody>${items.map(i => `<tr><td><b>${i.dimensions}</b></td><td>${i.thickness} / ${i.length}</td><td>${formatMoney(i.price)}</td><td style="text-align:center;">${i.purchPrice ? '✅' : '-'}</td><td style="color:${i.qty<LOW_STOCK_THRESHOLD?'var(--danger)':'inherit'}; font-weight:bold;">${i.qty}</td><td><button class="btn btn-warning btn-sm" onclick="duplicateItem('${i.id}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="delItem('${i.id}')">Del</button></td></tr>`).join('')}</tbody></table></div></div>`;
             });
             document.getElementById('inventory-container').innerHTML = html || '<div style="padding:20px;">No items.</div>';
             const types = [...new Set(app.inventory.map(i => i.type))].sort(); document.getElementById('list-types').innerHTML = types.map(t=>`<option value="${t}">`).join('');
@@ -955,7 +954,6 @@
             document.getElementById('item-purch-price').value = item.purchPrice || ''; 
             document.getElementById('item-price').value = item.price; 
             document.getElementById('item-qty').value = item.qty; 
-            document.getElementById('item-loc').value = item.location;
             document.getElementById('cancel-btn').style.display = 'inline-block'; window.scrollTo({top:0, behavior:'smooth'});
         }
 
@@ -965,7 +963,6 @@
             const dim = document.getElementById('item-dim').value.trim();
             const thick = document.getElementById('item-thick').value.trim() || '-';
             const len = document.getElementById('item-len').value.trim() || '-';
-            const loc = document.getElementById('item-loc').value; 
             const purchPrice = parseFloat(document.getElementById('item-purch-price').value); 
             const price = parseFloat(document.getElementById('item-price').value);
             const qty = parseInt(document.getElementById('item-qty').value);
@@ -977,7 +974,6 @@
                     targetItem.dimensions = dim;
                     targetItem.thickness = thick;
                     targetItem.length = len;
-                    targetItem.location = loc;
                     targetItem.price = price;
                     targetItem.qty = isNaN(qty) ? targetItem.qty : qty;
                     if (!isNaN(purchPrice)) {
@@ -989,7 +985,7 @@
                 }
             }
             
-            const exist = app.inventory.find(i => (i.type||"").toLowerCase()===type.toLowerCase() && (i.dimensions||"").toLowerCase()===dim.toLowerCase() && (i.thickness||"").toLowerCase()===thick.toLowerCase() && (i.length||"").toLowerCase()===len.toLowerCase() && (i.location||"").toLowerCase()===loc.toLowerCase());
+            const exist = app.inventory.find(i => (i.type||"").toLowerCase()===type.toLowerCase() && (i.dimensions||"").toLowerCase()===dim.toLowerCase() && (i.thickness||"").toLowerCase()===thick.toLowerCase() && (i.length||"").toLowerCase()===len.toLowerCase());
             if(exist) { 
                 exist.type = type;
                 exist.qty += qty; 
@@ -998,7 +994,7 @@
                     exist.purchPrice = purchPrice; 
                 }
             } else { 
-                app.inventory.push({ id: Date.now().toString(), type, dimensions: dim, thickness: thick, length: len, purchPrice: (isNaN(purchPrice) ? 0 : purchPrice), price, qty, location: loc }); 
+                app.inventory.push({ id: Date.now().toString(), type, dimensions: dim, thickness: thick, length: len, purchPrice: (isNaN(purchPrice) ? 0 : purchPrice), price, qty, location: '' }); 
             }
             saveToCloud(); resetForm();
         });
@@ -1229,7 +1225,7 @@
         function refresh() {
             renderDashboard(); renderInventory(); renderSalesHistory(); renderPurchaseHistory();
             
-            window.dropdownOpts = `<option value="">-- Select --</option>` + app.inventory.map(i => `<option value="${i.id}">${i.type} ${i.dimensions} (${i.thickness}) - ${i.location} (${i.qty})</option>`).join('');
+            window.dropdownOpts = `<option value="">-- Select --</option>` + app.inventory.map(i => `<option value="${i.id}">${i.type} ${i.dimensions} (${i.thickness})${i.location ? ' - ' + i.location : ''} (${i.qty})</option>`).join('');
             
             document.querySelectorAll('.sale-item-select, .purch-item-select').forEach(el => {
                 const currentVal = el.value;
@@ -1255,7 +1251,7 @@
                 totalVal += val;
                 totalProfit += profit;
                 
-                return `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td>${i.location}</td><td>${formatMoney(i.purchPrice || 0)}</td><td>${formatMoney(i.price)}</td><td>${i.qty}</td><td style="font-weight:bold;">${formatMoney(val)}</td><td style="color:var(--success); font-weight:bold;">${formatMoney(profit)}</td></tr>`;
+                return `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td>${i.location || '-'}</td><td>${formatMoney(i.purchPrice || 0)}</td><td>${formatMoney(i.price)}</td><td>${i.qty}</td><td style="font-weight:bold;">${formatMoney(val)}</td><td style="color:var(--success); font-weight:bold;">${formatMoney(profit)}</td></tr>`;
             }).join('');
             
             document.getElementById('report-total-value').innerText = formatMoney(totalVal);
@@ -1263,7 +1259,7 @@
 
             // WORKER REPORT (No Money)
             document.getElementById('worker-report-table-body').innerHTML = sortedForReport.map(i => {
-                return `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td>${i.location}</td><td style="font-weight:bold;">${i.qty}</td></tr>`;
+                return `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td>${i.location || '-'}</td><td style="font-weight:bold;">${i.qty}</td></tr>`;
             }).join('');
         }
 
@@ -1347,11 +1343,10 @@
             document.getElementById('btn-submit-item').innerText = 'Add / Update Item';
             document.getElementById('btn-submit-item').className = 'btn btn-primary';
             document.getElementById('add-item-form').reset();
-            document.getElementById('item-loc').selectedIndex = 0;
             document.getElementById('cancel-btn').style.display = 'none';
         }
         function wipeData() { if(confirm("Delete ALL data?")) { app = { inventory: [], sales: [], purchases: [], loans: [] }; saveToCloud(); } }
-        function exportCSV() { let csv = "Type,Dim,Thick,Len,Loc,Price,Qty,Total\n" + app.inventory.map(i => `${i.type},${i.dimensions},${i.thickness},${i.length},${i.location},${i.price},${i.qty},${i.price*i.qty}`).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = 'Stock.csv'; a.click(); }
+        function exportCSV() { let csv = "Type,Dim,Thick,Len,Loc,Price,Qty,Total\n" + app.inventory.map(i => `${i.type},${i.dimensions},${i.thickness},${i.length},${i.location || ''},${i.price},${i.qty},${i.price*i.qty}`).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = 'Stock.csv'; a.click(); }
 
         // --- BACKUP & RESTORE FUNCTIONS ---
         function exportDatabaseJSON() {
@@ -1414,7 +1409,7 @@
 
             const rows = lowItems.map(i => {
                 const suggestedOrder = Math.max(0, LOW_STOCK_THRESHOLD - i.qty);
-                return `<tr><td>${i.type}</td><td>${i.dimensions}</td><td>${i.thickness} / ${i.length || '-'}</td><td>${i.location}</td><td style="font-weight:bold; color:#b91c1c;">${i.qty}</td><td>${suggestedOrder}</td></tr>`;
+                return `<tr><td>${i.type}</td><td>${i.dimensions}</td><td>${i.thickness} / ${i.length || '-'}</td><td>${i.location || '-'}</td><td style="font-weight:bold; color:#b91c1c;">${i.qty}</td><td>${suggestedOrder}</td></tr>`;
             }).join('');
 
             const html = `
@@ -1521,7 +1516,7 @@
                     const profit = (i.price - (i.purchPrice || 0)) * i.qty;
                     totalVal += val;
                     totalProfit += profit;
-                    return `<tr><td>${i.dimensions} (${i.thickness})</td><td>${i.location}</td><td>${formatMoney(i.purchPrice || 0)}</td><td>${formatMoney(i.price)}</td><td>${i.qty}</td><td style="text-align:right;">${formatMoney(val)}</td><td style="text-align:right; color:green;">${formatMoney(profit)}</td></tr>`;
+                    return `<tr><td>${i.dimensions} (${i.thickness})</td><td>${i.location || '-'}</td><td>${formatMoney(i.purchPrice || 0)}</td><td>${formatMoney(i.price)}</td><td>${i.qty}</td><td style="text-align:right;">${formatMoney(val)}</td><td style="text-align:right; color:green;">${formatMoney(profit)}</td></tr>`;
                 }).join('');
             }).join('');
             document.getElementById('print-area').innerHTML = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Current Stock Report</h3><p>Generated: ${date}</p></div><table class="report-table"><thead><tr><th>Product</th><th>Location</th><th>Purch. Price</th><th>Unit Price</th><th>Qty</th><th>Total Value</th><th>Expected Profit</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="5" style="text-align:right; font-weight:bold;">GRAND TOTAL:</td><td style="text-align:right; font-weight:bold;">${formatMoney(totalVal)}</td><td style="text-align:right; font-weight:bold; color:green;">${formatMoney(totalProfit)}</td></tr></tfoot></table></div>`;
@@ -1538,7 +1533,7 @@
                     return (a.thickness || "").localeCompare(b.thickness || "", undefined, {numeric: true});
                 });
                 return `<tr class="report-group-row"><td colspan="3">📂 ${t}</td></tr>` + items.map(i => {
-                    return `<tr><td>${i.dimensions} (${i.thickness})</td><td>${i.location}</td><td>${i.qty}</td></tr>`;
+                    return `<tr><td>${i.dimensions} (${i.thickness})</td><td>${i.location || '-'}</td><td>${i.qty}</td></tr>`;
                 }).join('');
             }).join('');
             document.getElementById('print-area').innerHTML = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Current Stock Report (Worker)</h3><p>Generated: ${date}</p></div><table class="report-table"><thead><tr><th>Product</th><th>Location</th><th>Qty</th></tr></thead><tbody>${rows}</tbody></table></div>`;
