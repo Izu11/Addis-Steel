@@ -259,8 +259,8 @@
         <section id="dashboard" class="section">
             <h1>Overview</h1>
             <div class="grid-cards">
-                <div class="card"><h3>Stock Value (Cambridge)</h3><div class="value" id="dash-value-cambridge">ETB 0</div></div>
-                <div class="card"><h3>Stock Value (Store)</h3><div class="value" id="dash-value-store">ETB 0</div></div>
+                <div class="card"><h3>Total Stock Value</h3><div class="value" id="dash-total-value">ETB 0</div></div>
+                <div class="card"><h3>Total Items</h3><div class="value" id="dash-total-items">0</div></div>
                 <div class="card interactive" onclick="scrollToLowStock()">
                     <h3>⚠️ Low Stock Alerts</h3><div class="value" id="dash-low">0</div>
                 </div>
@@ -835,11 +835,11 @@
         }
 
         function renderDashboard() {
-            const valCam = app.inventory.filter(i => i.location === 'Cambridge').reduce((sum, i) => sum + (i.price * i.qty), 0);
-            const valStore = app.inventory.filter(i => i.location === 'Store').reduce((sum, i) => sum + (i.price * i.qty), 0);
+            const totalValue = app.inventory.reduce((sum, i) => sum + ((parseFloat(i.price) || 0) * (parseInt(i.qty) || 0)), 0);
+            const totalItems = app.inventory.length;
             const low = app.inventory.filter(i => i.qty < LOW_STOCK_THRESHOLD);
-            document.getElementById('dash-value-cambridge').innerText = formatMoney(valCam);
-            document.getElementById('dash-value-store').innerText = formatMoney(valStore);
+            document.getElementById('dash-total-value').innerText = formatMoney(totalValue);
+            document.getElementById('dash-total-items').innerText = totalItems.toLocaleString();
             document.getElementById('dash-low').innerText = low.length;
             
             document.getElementById('dash-loans-table').innerHTML = (app.loans || []).map(l => `
