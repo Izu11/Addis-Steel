@@ -160,6 +160,8 @@
         .panel { background: var(--surface); padding: 30px; border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--border); margin-bottom: 30px; }
         .panel.editing-active { border: 2px solid var(--warning); background-color: #fffbeb; }
         .edit-banner { display: none; background: var(--warning); color: white; padding: 8px 14px; border-radius: 6px; font-weight: 600; font-size: 0.9rem; margin-bottom: 18px; }
+        .lock-card { max-width: 420px; margin: 40px auto; text-align: center; }
+        .lock-error { color: var(--danger); font-size: 0.9rem; font-weight: 600; margin-top: 10px; min-height: 20px; }
         .form-group { margin-bottom: 20px; }
         .form-group label { display: block; margin-bottom: 8px; font-weight: 600; font-size: 0.9rem; color: var(--text-main); }
         .form-control { width: 100%; padding: 12px 16px; border: 2px solid var(--border); border-radius: 8px; font-size: 1rem; background: #f8fafc; }
@@ -315,39 +317,55 @@
         </section>
 
         <section id="sales" class="section">
-            <h1>Sales Management</h1>
-            <div class="panel" id="sales-panel">
-                <div class="edit-banner" id="sale-edit-banner">✏️ Editing Existing Sale Record — Stock will adjust automatically on save.</div>
-                <form id="sales-form">
-                    <div class="form-row">
-                        <div class="form-group"><label>Date</label><input type="date" id="sale-date" class="form-control" required></div>
-                        <div class="form-group"><label>Customer</label><input type="text" id="sale-customer" class="form-control"></div>
-                    </div>
-                    
-                    <div id="sales-items-container">
-                        <div class="form-row sale-item-row">
-                            <div class="form-group"><label>Product</label><select class="form-control sale-item-select" required></select></div>
-                            <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1"></div>
-                            <div class="form-group" style="grid-column: 1 / -1;"><label>Custom Unit Price (Opt)</label><input type="number" step="0.01" class="form-control sale-item-price" placeholder="Leave blank to use default"></div>
-                        </div>
-                    </div>
-                    
-                    <button type="button" id="btn-add-sale-row" class="btn btn-outline btn-sm" onclick="addSaleRow()" style="margin-bottom:15px; width:100%; border: 2px dashed var(--border);">+ Add Another Product</button>
-                    <div style="display:flex; gap:10px;">
-                        <button type="submit" id="btn-submit-sale" class="btn btn-success" style="flex:1;">Confirm Sale</button>
-                        <button type="button" id="btn-cancel-sale-edit" class="btn btn-outline" style="display:none;" onclick="cancelSaleEdit()">Cancel Edit</button>
-                    </div>
-                </form>
-            </div>
-            <div class="flex-between">
-                <h2>Sales History</h2>
-                <div style="display: flex; gap: 10px;">
-                    <input type="text" id="searchSales" class="form-control" placeholder="Search Customer..." style="width:200px;" onkeyup="renderSalesHistory()">
-                    <input type="date" id="filter-sales-date" class="form-control" style="width:150px;">
-                    <button class="btn btn-outline" onclick="printFilteredSalesReport()">🖨️ Print By Date</button>
+            <div id="sales-lock-screen" class="panel lock-card">
+                <h2 style="margin-bottom:10px; color:var(--primary);">🔒 Sales Management Locked</h2>
+                <p style="font-size:0.9rem; color:var(--text-muted); margin-bottom:20px;">Enter the authorized passcode to view or modify sales records.</p>
+                <div class="form-group" style="text-align:left;">
+                    <label for="sales-passcode-input">Passcode</label>
+                    <input type="password" id="sales-passcode-input" class="form-control" placeholder="Enter passcode" onkeydown="if(event.key==='Enter'){ event.preventDefault(); unlockSales(); }">
                 </div>
+                <button type="button" class="btn btn-primary" style="width:100%;" onclick="unlockSales()">Unlock Sales</button>
+                <div id="sales-lock-error" class="lock-error"></div>
             </div>
-            <div id="sales-history-container"></div>
+
+            <div id="sales-unlocked-content" style="display:none;">
+                <div class="flex-between">
+                    <h1 style="margin-bottom:0;">Sales Management</h1>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="lockSales()">🔒 Lock Sales</button>
+                </div>
+                <div class="panel" id="sales-panel">
+                    <div class="edit-banner" id="sale-edit-banner">✏️ Editing Existing Sale Record — Stock will adjust automatically on save.</div>
+                    <form id="sales-form">
+                        <div class="form-row">
+                            <div class="form-group"><label>Date</label><input type="date" id="sale-date" class="form-control" required></div>
+                            <div class="form-group"><label>Customer</label><input type="text" id="sale-customer" class="form-control"></div>
+                        </div>
+                        
+                        <div id="sales-items-container">
+                            <div class="form-row sale-item-row">
+                                <div class="form-group"><label>Product</label><select class="form-control sale-item-select" required></select></div>
+                                <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1"></div>
+                                <div class="form-group" style="grid-column: 1 / -1;"><label>Custom Unit Price (Opt)</label><input type="number" step="0.01" class="form-control sale-item-price" placeholder="Leave blank to use default"></div>
+                            </div>
+                        </div>
+                        
+                        <button type="button" id="btn-add-sale-row" class="btn btn-outline btn-sm" onclick="addSaleRow()" style="margin-bottom:15px; width:100%; border: 2px dashed var(--border);">+ Add Another Product</button>
+                        <div style="display:flex; gap:10px;">
+                            <button type="submit" id="btn-submit-sale" class="btn btn-success" style="flex:1;">Confirm Sale</button>
+                            <button type="button" id="btn-cancel-sale-edit" class="btn btn-outline" style="display:none;" onclick="cancelSaleEdit()">Cancel Edit</button>
+                        </div>
+                    </form>
+                </div>
+                <div class="flex-between">
+                    <h2>Sales History</h2>
+                    <div style="display: flex; gap: 10px;">
+                        <input type="text" id="searchSales" class="form-control" placeholder="Search Customer..." style="width:200px;" onkeyup="renderSalesHistory()">
+                        <input type="date" id="filter-sales-date" class="form-control" style="width:150px;">
+                        <button class="btn btn-outline" onclick="printFilteredSalesReport()">🖨️ Print By Date</button>
+                    </div>
+                </div>
+                <div id="sales-history-container"></div>
+            </div>
         </section>
 
         <section id="purchases" class="section">
@@ -470,11 +488,13 @@
 
     <script>
         // ==========================================
-        // ADMIN SECURITY PINS
+        // ACCESS PINS
         // ==========================================
         const ADMIN_PIN = "2026"; 
         const SETTINGS_PIN = "1996";
+        const SALES_PIN = "1234";
         let isAdminUnlocked = false;
+        let isSalesUnlocked = false;
         
         // ==========================================
         // SAFETY LOCK: Prevents overwriting database
@@ -543,6 +563,54 @@
             document.getElementById('filter-purch-date').value = today;
         }
 
+        function hasSalesAccess() {
+            return isSalesUnlocked || isAdminUnlocked;
+        }
+
+        function syncSalesLockUI() {
+            const unlocked = hasSalesAccess();
+            const lockScreen = document.getElementById('sales-lock-screen');
+            const unlockedContent = document.getElementById('sales-unlocked-content');
+            if (!lockScreen || !unlockedContent) return;
+
+            if (unlocked) {
+                lockScreen.style.display = 'none';
+                unlockedContent.style.display = 'block';
+                document.getElementById('sales-lock-error').innerText = '';
+            } else {
+                lockScreen.style.display = 'block';
+                unlockedContent.style.display = 'none';
+            }
+        }
+
+        function unlockSales() {
+            const inputEl = document.getElementById('sales-passcode-input');
+            const errorEl = document.getElementById('sales-lock-error');
+            const enteredCode = inputEl ? inputEl.value.trim() : '';
+
+            if (enteredCode === SALES_PIN || enteredCode === ADMIN_PIN || enteredCode === SETTINGS_PIN) {
+                isSalesUnlocked = true;
+                if (inputEl) inputEl.value = '';
+                errorEl.innerText = '';
+                syncSalesLockUI();
+                renderSalesHistory();
+            } else {
+                errorEl.innerText = 'Incorrect passcode. Please try again.';
+                if (inputEl) {
+                    inputEl.value = '';
+                    inputEl.focus();
+                }
+            }
+        }
+
+        function lockSales() {
+            isSalesUnlocked = false;
+            cancelSaleEdit();
+            const inputEl = document.getElementById('sales-passcode-input');
+            if (inputEl) inputEl.value = '';
+            syncSalesLockUI();
+        }
+
         function unlockAdmin() {
             if (!isAdminUnlocked) {
                 const enteredPin = prompt("Admin Access Required. Enter PIN:");
@@ -552,6 +620,8 @@
                     document.querySelectorAll('.admin-only').forEach(btn => {
                         btn.style.display = 'flex'; 
                     });
+                    syncSalesLockUI();
+                    renderSalesHistory();
                     switchTab('dashboard');
                 } else {
                     alert("Incorrect PIN. Access Denied.");
@@ -583,6 +653,14 @@
             
             const activeBtn = document.querySelector(`.nav-btn[onclick="switchTab('${id}')"]`);
             if(activeBtn) activeBtn.classList.add('active');
+
+            if (id === 'sales') {
+                syncSalesLockUI();
+                if (!hasSalesAccess()) {
+                    const pinInput = document.getElementById('sales-passcode-input');
+                    if (pinInput) setTimeout(() => pinInput.focus(), 50);
+                }
+            }
             
             window.scrollTo(0,0);
         }
@@ -592,7 +670,7 @@
 
         // --- MULTI-ROW FUNCTIONS WITH REMOVE BUTTONS ---
         function addSaleRow() {
-            if (editingSaleId) return;
+            if (!hasSalesAccess() || editingSaleId) return;
             const container = document.getElementById('sales-items-container');
             const row = document.createElement('div');
             row.className = 'form-row sale-item-row';
@@ -652,6 +730,10 @@
         }
 
         function editSale(saleId) {
+            if (!hasSalesAccess()) {
+                syncSalesLockUI();
+                return;
+            }
             const sale = app.sales.find(s => s.id === saleId);
             if (!sale) return;
 
@@ -789,6 +871,10 @@
         }
 
         function renderSalesHistory() {
+            if (!hasSalesAccess()) {
+                document.getElementById('sales-history-container').innerHTML = '';
+                return;
+            }
             const search = document.getElementById('searchSales').value.toLowerCase();
             const filtered = app.sales.filter(s => (s.customer||'').toLowerCase().includes(search));
             const groups = {}; filtered.forEach(s => { if(!groups[s.date]) groups[s.date] = []; groups[s.date].push(s); });
@@ -913,6 +999,10 @@
         // --- MULTI-ITEM & EDIT SALES SUBMIT ---
         document.getElementById('sales-form').addEventListener('submit', e => {
             e.preventDefault();
+            if (!hasSalesAccess()) {
+                syncSalesLockUI();
+                return;
+            }
             const date = document.getElementById('sale-date').value;
             const customer = document.getElementById('sale-customer').value;
 
@@ -1178,6 +1268,10 @@
             }
         }
         function deleteSale(saleId) {
+            if (!hasSalesAccess()) {
+                syncSalesLockUI();
+                return;
+            }
             if(confirm("Delete sale and return stock?")) {
                 if (editingSaleId === saleId) resetSalesFormUI();
                 const sale = app.sales.find(s => s.id === saleId);
@@ -1204,6 +1298,10 @@
 
         // --- BULK DELETE BY DATE (DOES NOT CHANGE STOCK) ---
         function deleteSalesByDate(date) {
+            if (!hasSalesAccess()) {
+                syncSalesLockUI();
+                return;
+            }
             const count = app.sales.filter(s => s.date === date).length;
             if (count === 0) return;
             if (confirm(`Delete all ${count} sale record(s) for ${date}? Stock quantities will NOT be changed.`)) {
@@ -1339,12 +1437,20 @@
         }
 
         function printReceipt(id) {
+            if (!hasSalesAccess()) {
+                syncSalesLockUI();
+                return;
+            }
             const s = app.sales.find(x => x.id == id); if(!s) return;
             const html = `<div class="receipt-box"><div style="text-align:center; border-bottom:1px dashed black; margin-bottom:10px;"><b>BIRHAN STEEL</b><br>RECEIPT</div>Date: ${s.date}<br>Client: ${s.customer||'Walk-in'}<table style="width:100%; margin-top:10px; border-top:1px dashed black;"><tr><td>${getItemName(s.itemId)}</td><td>x${s.qty}</td><td style="text-align:right;">${formatMoney(s.total)}</td></tr></table><div style="text-align:right; margin-top:10px; border-top:1px dashed black;"><b>TOTAL: ${formatMoney(s.total)}</b></div></div>`;
             document.getElementById('print-area').innerHTML = html; window.print();
         }
         
         function printFilteredSalesReport() {
+            if (!hasSalesAccess()) {
+                syncSalesLockUI();
+                return;
+            }
             const filterDate = document.getElementById('filter-sales-date').value;
             if (!filterDate) {
                 alert("Please select a date to print.");
@@ -1378,6 +1484,10 @@
         }
         
         function printDailyReport(date) {
+            if (!hasSalesAccess()) {
+                syncSalesLockUI();
+                return;
+            }
             const sales = app.sales.filter(s => s.date === date);
             const total = sales.reduce((sum,s) => sum+s.total, 0);
             const html = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Daily Sales Report: ${date}</h3></div><table class="report-table"><thead><tr><th>Client</th><th>Item</th><th>Qty</th><th>Total</th></tr></thead><tbody>${sales.map(s => `<tr><td>${s.customer||'-'}</td><td>${getItemName(s.itemId)}</td><td>${s.qty}</td><td>${formatMoney(s.total)}</td></tr>`).join('')}</tbody></table><h3 style="text-align:right;">Total: ${formatMoney(total)}</h3></div>`;
@@ -1429,6 +1539,7 @@
         }
 
         setDates();
+        syncSalesLockUI();
     </script>
 </body>
 </html>
