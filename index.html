@@ -197,6 +197,7 @@
         .group-details.open { display: block; }
         .flex-between { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; }
         .badge { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: bold; background: #18181b; color: #ffffff; }
+        .sub-metric { font-size: 0.82rem; color: var(--text-muted); font-weight: normal; margin-top: 2px; }
 
         /* --- LOADER --- */
         #cloud-loader { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.92); z-index: 100; display: flex; justify-content: center; align-items: center; flex-direction: column; font-weight: bold; color: var(--accent); }
@@ -269,20 +270,22 @@
 
             <div class="top-widgets-grid">
                 <div>
-                    <h2 style="color: var(--primary); margin-bottom:15px;">🏆 Top 5 Most Sold Products</h2>
+                    <h2 style="color: var(--primary); margin-bottom:5px;">🏆 Top 5 Most Frequently Sold Products</h2>
+                    <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:12px;">Past 30 days • Ranked by number of separate sales</p>
                     <div class="table-container" style="border-top: 4px solid var(--accent);">
                         <table>
-                            <thead><tr><th>Product</th><th>Qty Sold</th><th>Total Sales Value</th></tr></thead>
+                            <thead><tr><th>Product</th><th>Number of Sales</th><th>Total Qty Sold</th></tr></thead>
                             <tbody id="dash-top-sold-table"></tbody>
                         </table>
                     </div>
                 </div>
 
                 <div>
-                    <h2 style="color: var(--primary); margin-bottom:15px;">📥 Top 5 Most Purchased Products</h2>
+                    <h2 style="color: var(--primary); margin-bottom:5px;">📥 Top 5 Most Frequently Purchased Products</h2>
+                    <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:12px;">Past 30 days • Ranked by number of separate restocks</p>
                     <div class="table-container" style="border-top: 4px solid var(--primary);">
                         <table>
-                            <thead><tr><th>Product</th><th>Qty Bought</th><th>Total Purchase Cost</th></tr></thead>
+                            <thead><tr><th>Product</th><th>Number of Restocks</th><th>Total Qty Added</th></tr></thead>
                             <tbody id="dash-top-purchased-table"></tbody>
                         </table>
                     </div>
@@ -697,6 +700,23 @@
         function formatMoney(n) { return 'ETB ' + parseFloat(n).toLocaleString('en-ET', {minimumFractionDigits:2}); }
         function getItemName(id) { const i = app.inventory.find(x => x.id == id); return i ? `${i.type} ${i.dimensions} (${i.thickness})` : 'Unknown'; }
 
+        function get30DayWindowBounds() {
+            const now = new Date();
+            const todayStr = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+            const past = new Date(now);
+            past.setDate(past.getDate() - 30);
+            const cutoffStr = new Date(past.getTime() - past.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+            return { cutoffStr, todayStr };
+        }
+
+        function isRecordActive(rec) {
+            if (!rec) return false;
+            if (rec.voided === true || rec.canceled === true || rec.cancelled === true) return false;
+            const status = String(rec.status || '').toLowerCase();
+            if (status === 'void' || status === 'voided' || status === 'canceled' || status === 'cancelled') return false;
+            return true;
+        }
+
         // --- MULTI-ROW FUNCTIONS WITH REMOVE BUTTONS ---
         function addSaleRow() {
             if (!hasSalesAccess() || editingSaleId) return;
@@ -862,33 +882,43 @@
             const tbody = document.getElementById('dash-top-sold-table');
             if (!tbody) return;
 
+            const { cutoffStr, todayStr } = get30DayWindowBounds();
             const soldMap = {};
+
             (app.sales || []).forEach(s => {
+                if (!isRecordActive(s)) return;
+                if (!s.date || s.date < cutoffStr || s.date > todayStr) return;
+
                 const key = String(s.itemId);
                 const qty = parseInt(s.qty) || 0;
-                const priceFallback = qty * (parseFloat(s.priceAtSale) || 0);
-                const value = !isNaN(parseFloat(s.total)) ? parseFloat(s.total) : priceFallback;
+                const txId = String(s.receiptId || s.invoiceId || s.id);
 
                 if (!soldMap[key]) {
-                    soldMap[key] = { itemId: s.itemId, qtySold: 0, totalValue: 0 };
+                    soldMap[key] = { itemId: s.itemId, seenTx: new Set(), totalQtySold: 0 };
                 }
-                soldMap[key].qtySold += qty;
-                soldMap[key].totalValue += value;
+                soldMap[key].seenTx.add(txId);
+                soldMap[key].totalQtySold += qty;
             });
 
             const topSold = Object.values(soldMap)
-                .filter(entry => entry.qtySold > 0 || entry.totalValue > 0)
-                .sort((a, b) => (b.qtySold - a.qtySold) || (b.totalValue - a.totalValue))
+                .map(entry => ({
+                    itemId: entry.itemId,
+                    salesCount: entry.seenTx.size,
+                    totalQtySold: entry.totalQtySold
+                }))
+                .filter(entry => entry.salesCount > 0)
+                .sort((a, b) => (b.salesCount - a.salesCount) || (b.totalQtySold - a.totalQtySold))
                 .slice(0, 5);
 
             if (topSold.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; padding:20px; color:var(--text-muted);">No sales recorded yet</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; padding:20px; color:var(--text-muted);">No sales recorded in the past 30 days</td></tr>';
                 return;
             }
 
             tbody.innerHTML = topSold.map(entry => {
                 const name = getItemName(entry.itemId);
-                return `<tr><td><b>${name}</b></td><td style="font-weight:bold;">${entry.qtySold.toLocaleString()}</td><td style="color:var(--success); font-weight:bold;">${formatMoney(entry.totalValue)}</td></tr>`;
+                const label = entry.salesCount === 1 ? '1 sale' : `${entry.salesCount.toLocaleString()} sales`;
+                return `<tr><td><b>${name}</b></td><td style="color:var(--accent); font-weight:bold;">${label}</td><td style="color:var(--text-muted);">${entry.totalQtySold.toLocaleString()} units</td></tr>`;
             }).join('');
         }
 
@@ -896,36 +926,43 @@
             const tbody = document.getElementById('dash-top-purchased-table');
             if (!tbody) return;
 
+            const { cutoffStr, todayStr } = get30DayWindowBounds();
             const purchMap = {};
+
             (app.purchases || []).forEach(p => {
+                if (!isRecordActive(p)) return;
+                if (!p.date || p.date < cutoffStr || p.date > todayStr) return;
+
                 const key = String(p.itemId);
                 const qty = parseInt(p.qty) || 0;
-                const invItem = app.inventory.find(i => String(i.id) === key);
-                const unitCost = p.purchPriceAtEntry !== undefined && !isNaN(parseFloat(p.purchPriceAtEntry))
-                    ? parseFloat(p.purchPriceAtEntry)
-                    : (invItem ? (parseFloat(invItem.purchPrice) || 0) : 0);
-                const cost = qty * unitCost;
+                const entryId = String(p.invoiceId || p.receiptId || p.id);
 
                 if (!purchMap[key]) {
-                    purchMap[key] = { itemId: p.itemId, qtyBought: 0, totalCost: 0 };
+                    purchMap[key] = { itemId: p.itemId, seenEntries: new Set(), totalQtyAdded: 0 };
                 }
-                purchMap[key].qtyBought += qty;
-                purchMap[key].totalCost += cost;
+                purchMap[key].seenEntries.add(entryId);
+                purchMap[key].totalQtyAdded += qty;
             });
 
             const topPurchased = Object.values(purchMap)
-                .filter(entry => entry.qtyBought > 0 || entry.totalCost > 0)
-                .sort((a, b) => (b.qtyBought - a.qtyBought) || (b.totalCost - a.totalCost))
+                .map(entry => ({
+                    itemId: entry.itemId,
+                    restockCount: entry.seenEntries.size,
+                    totalQtyAdded: entry.totalQtyAdded
+                }))
+                .filter(entry => entry.restockCount > 0)
+                .sort((a, b) => (b.restockCount - a.restockCount) || (b.totalQtyAdded - a.totalQtyAdded))
                 .slice(0, 5);
 
             if (topPurchased.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; padding:20px; color:var(--text-muted);">No stock entries recorded yet</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; padding:20px; color:var(--text-muted);">No restocks recorded in the past 30 days</td></tr>';
                 return;
             }
 
             tbody.innerHTML = topPurchased.map(entry => {
                 const name = getItemName(entry.itemId);
-                return `<tr><td><b>${name}</b></td><td style="font-weight:bold;">${entry.qtyBought.toLocaleString()}</td><td style="font-weight:bold;">${formatMoney(entry.totalCost)}</td></tr>`;
+                const label = entry.restockCount === 1 ? '1 purchase' : `${entry.restockCount.toLocaleString()} purchases`;
+                return `<tr><td><b>${name}</b></td><td style="font-weight:bold;">${label}</td><td style="color:var(--text-muted);">${entry.totalQtyAdded.toLocaleString()} units</td></tr>`;
             }).join('');
         }
 
