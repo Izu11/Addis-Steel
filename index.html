@@ -169,6 +169,7 @@
         .form-group label { display: block; margin-bottom: 8px; font-weight: 600; font-size: 0.9rem; color: var(--text-main); }
         .form-control { width: 100%; padding: 12px 16px; border: 2px solid var(--border); border-radius: 8px; font-size: 1rem; background: #ffffff; color: var(--text-main); }
         .form-control:focus { outline: none; border-color: var(--accent); }
+        .form-control:disabled { background: #f4f4f5; color: var(--text-muted); cursor: not-allowed; }
         .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 
         /* --- MULTI-SELECT CHECKBOX DROPDOWN (TRANSFER) --- */
@@ -466,6 +467,7 @@
                         <div class="form-group">
                             <label for="item-loc">Location</label>
                             <select id="item-loc" class="form-control" required>
+                                <option value="" selected>Select Location...</option>
                                 <option value="Goro">Goro</option>
                                 <option value="Cambridge">Cambridge</option>
                                 <option value="Store">Store</option>
@@ -507,8 +509,8 @@
                         
                         <div id="sales-items-container">
                             <div class="form-row sale-item-row">
-                                <div class="form-group"><label>Source Location</label><select class="form-control sale-item-loc" required onchange="updateSaleRowProductOptions(this.closest('.sale-item-row'))"><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
-                                <div class="form-group"><label>Product (Available in Location)</label><select class="form-control sale-item-select" required></select></div>
+                                <div class="form-group"><label>Location</label><select class="form-control sale-item-loc" required onchange="updateSaleRowProductOptions(this.closest('.sale-item-row'))"><option value="" selected>Select Location...</option><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                                <div class="form-group"><label>Product (Available in Location)</label><select class="form-control sale-item-select" required disabled><option value="">-- Select Location first --</option></select></div>
                                 <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1"></div>
                                 <div class="form-group"><label>Custom Unit Price (Opt)</label><input type="number" step="0.01" class="form-control sale-item-price" placeholder="Leave blank to use default"></div>
                             </div>
@@ -545,7 +547,7 @@
                     
                     <div id="purchases-items-container">
                         <div class="form-row purch-item-row">
-                            <div class="form-group"><label>Destination Location</label><select class="form-control purch-item-loc" required onchange="updatePurchaseRowProductOptions(this.closest('.purch-item-row'))"><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                            <div class="form-group"><label>Location</label><select class="form-control purch-item-loc" required onchange="updatePurchaseRowProductOptions(this.closest('.purch-item-row'))"><option value="" selected>Select Location...</option><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
                             <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required></select></div>
                             <div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1"></div>
                             <div class="form-group"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div>
@@ -570,66 +572,82 @@
         </section>
 
         <section id="transfers" class="section">
-            <h1>Stock Transfer</h1>
-            <div class="panel" id="transfers-panel">
-                <h3 style="margin-bottom:15px;">Move Stock Between Branches</h3>
-                <form id="transfer-form">
-                    <div class="form-row">
-                        <div class="form-group"><label>Date</label><input type="date" id="transfer-date" class="form-control" required></div>
-                        <div class="form-group"><label>Notes / Reference (Opt)</label><input type="text" id="transfer-note" class="form-control" placeholder="e.g. Truck #1, Restocking Store"></div>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label>From (Source Location)</label>
-                            <select id="transfer-from-loc" class="form-control" required onchange="onTransferSourceLocationChange()">
-                                <option value="Goro">Goro</option>
-                                <option value="Cambridge">Cambridge</option>
-                                <option value="Store">Store</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label>To (Destination Location)</label>
-                            <select id="transfer-to-loc" class="form-control" required>
-                                <option value="Cambridge">Cambridge</option>
-                                <option value="Store">Store</option>
-                                <option value="Goro">Goro</option>
-                            </select>
-                        </div>
-                    </div>
+            <div id="transfer-lock-screen" class="panel lock-card">
+                <h2 style="margin-bottom:10px; color:var(--primary);">🔒 Stock Transfer Locked</h2>
+                <p style="font-size:0.9rem; color:var(--text-muted); margin-bottom:20px;">Enter the authorized passcode to access or submit stock transfers.</p>
+                <div class="form-group" style="text-align:left;">
+                    <label for="transfer-passcode-input">Passcode</label>
+                    <input type="password" id="transfer-passcode-input" class="form-control" placeholder="Enter passcode" onkeydown="if(event.key==='Enter'){ event.preventDefault(); unlockTransfers(); }">
+                </div>
+                <button type="button" class="btn btn-primary" style="width:100%;" onclick="unlockTransfers()">Unlock Stock Transfer</button>
+                <div id="transfer-lock-error" class="lock-error"></div>
+            </div>
 
-                    <div class="form-group">
-                        <label>Products to Transfer (Multi-Select from Source Location)</label>
-                        <div class="multiselect-wrapper" id="transfer-multiselect">
-                            <button type="button" class="multiselect-trigger" id="transfer-multiselect-trigger" onclick="toggleTransferDropdown(event)">
-                                <span id="transfer-multiselect-label">-- Select products from Goro --</span>
-                                <span>▼</span>
-                            </button>
-                            <div class="multiselect-menu" id="transfer-multiselect-menu" onclick="event.stopPropagation()">
-                                <div class="multiselect-toolbar">
-                                    <input type="text" id="transfer-dropdown-search" class="multiselect-search" placeholder="🔍 Filter products..." onkeyup="renderTransferChecklist()">
-                                    <button type="button" class="btn btn-outline btn-sm" onclick="selectAllTransferProducts()">Select All</button>
-                                    <button type="button" class="btn btn-outline btn-sm" onclick="clearAllTransferProducts()">Clear</button>
-                                </div>
-                                <div class="multiselect-list" id="transfer-checklist-container"></div>
+            <div id="transfer-unlocked-content" style="display:none;">
+                <div class="flex-between">
+                    <h1 style="margin-bottom:0;">Stock Transfer</h1>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="lockTransfers()">🔒 Lock Transfer</button>
+                </div>
+                <div class="panel" id="transfers-panel">
+                    <h3 style="margin-bottom:15px;">Move Stock Between Branches</h3>
+                    <form id="transfer-form">
+                        <div class="form-row">
+                            <div class="form-group"><label>Date</label><input type="date" id="transfer-date" class="form-control" required></div>
+                            <div class="form-group"><label>Notes / Reference (Opt)</label><input type="text" id="transfer-note" class="form-control" placeholder="e.g. Truck #1, Restocking Store"></div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>From (Source Location)</label>
+                                <select id="transfer-from-loc" class="form-control" required onchange="onTransferSourceLocationChange()">
+                                    <option value="Goro">Goro</option>
+                                    <option value="Cambridge">Cambridge</option>
+                                    <option value="Store">Store</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>To (Destination Location)</label>
+                                <select id="transfer-to-loc" class="form-control" required>
+                                    <option value="Cambridge">Cambridge</option>
+                                    <option value="Store">Store</option>
+                                    <option value="Goro">Goro</option>
+                                </select>
                             </div>
                         </div>
-                    </div>
 
-                    <div id="transfer-selected-container" style="display:none;">
-                        <label style="display:block; margin-bottom:8px; font-weight:600; font-size:0.9rem;">Selected Items &amp; Transfer Quantities</label>
-                        <div class="transfer-selected-box" id="transfer-selected-items"></div>
-                    </div>
+                        <div class="form-group">
+                            <label>Products to Transfer (Multi-Select from Source Location)</label>
+                            <div class="multiselect-wrapper" id="transfer-multiselect">
+                                <button type="button" class="multiselect-trigger" id="transfer-multiselect-trigger" onclick="toggleTransferDropdown(event)">
+                                    <span id="transfer-multiselect-label">-- Select products from Goro --</span>
+                                    <span>▼</span>
+                                </button>
+                                <div class="multiselect-menu" id="transfer-multiselect-menu" onclick="event.stopPropagation()">
+                                    <div class="multiselect-toolbar">
+                                        <input type="text" id="transfer-dropdown-search" class="multiselect-search" placeholder="🔍 Filter products..." onkeyup="renderTransferChecklist()">
+                                        <button type="button" class="btn btn-outline btn-sm" onclick="selectAllTransferProducts()">Select All</button>
+                                        <button type="button" class="btn btn-outline btn-sm" onclick="clearAllTransferProducts()">Clear</button>
+                                    </div>
+                                    <div class="multiselect-list" id="transfer-checklist-container"></div>
+                                </div>
+                            </div>
+                        </div>
 
-                    <button type="submit" class="btn btn-primary" style="width:100%;">🔄 Transfer Selected Stock</button>
-                </form>
-            </div>
-            <div class="flex-between">
-                <h2>Transfer History</h2>
-                <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                    <input type="text" id="searchTransfers" class="form-control" placeholder="Search Product or Notes..." style="width:240px;" onkeyup="renderTransferHistory()">
+                        <div id="transfer-selected-container" style="display:none;">
+                            <label style="display:block; margin-bottom:8px; font-weight:600; font-size:0.9rem;">Selected Items &amp; Transfer Quantities</label>
+                            <div class="transfer-selected-box" id="transfer-selected-items"></div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary" style="width:100%;">🔄 Transfer Selected Stock</button>
+                    </form>
                 </div>
+                <div class="flex-between">
+                    <h2>Transfer History</h2>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                        <input type="text" id="searchTransfers" class="form-control" placeholder="Search Product or Notes..." style="width:240px;" onkeyup="renderTransferHistory()">
+                    </div>
+                </div>
+                <div id="transfer-history-container"></div>
             </div>
-            <div id="transfer-history-container"></div>
         </section>
 
         <section id="loans" class="section">
@@ -701,8 +719,10 @@
         const ADMIN_PIN = "2026"; 
         const SETTINGS_PIN = "1996";
         const SALES_PIN = "1234";
+        const TRANSFER_PIN = "1234";
         let isAdminUnlocked = false;
         let isSalesUnlocked = false;
+        let isTransferUnlocked = false;
         
         // ==========================================
         // SAFETY LOCK: Prevents overwriting database
@@ -735,6 +755,10 @@
             adminReport: { Cambridge: false, Goro: false, Store: false },
             dashboardReorder: { Cambridge: false, Goro: false, Store: false }
         };
+
+        function isValidLocation(loc) {
+            return typeof loc === "string" && VALID_LOCATIONS.includes(loc.trim());
+        }
 
         function normalizeLocation(loc) {
             if (!loc) return "Goro";
@@ -788,7 +812,10 @@
         }
 
         function getSaleDropdownOptionsForLocation(location) {
-            const targetLoc = normalizeLocation(location);
+            if (!isValidLocation(location)) {
+                return `<option value="">-- Select Location first --</option>`;
+            }
+            const targetLoc = location.trim();
             const itemsInLoc = app.inventory
                 .filter(i => normalizeLocation(i.location) === targetLoc && (parseInt(i.qty) || 0) > 0)
                 .sort((a, b) => (a.type || "").localeCompare(b.type || "") || (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true }));
@@ -801,7 +828,7 @@
         }
 
         function getPurchaseDropdownOptionsForLocation(location) {
-            const targetLoc = normalizeLocation(location);
+            const targetLoc = isValidLocation(location) ? location.trim() : "Goro";
             const seenSpecs = new Set();
             const mergedList = [];
 
@@ -823,7 +850,9 @@
                 seenSpecs.add(specKey);
 
                 const isInLoc = normalizeLocation(i.location) === targetLoc;
-                const stockNote = isInLoc ? `${i.qty} in ${targetLoc}` : `0 in ${targetLoc}`;
+                const stockNote = isValidLocation(location)
+                    ? (isInLoc ? `${i.qty} in ${targetLoc}` : `0 in ${targetLoc}`)
+                    : `${i.type}`;
                 mergedList.push(`<option value="${i.id}">${i.type} ${i.dimensions} (${i.thickness}) — ${stockNote}</option>`);
             });
 
@@ -836,11 +865,14 @@
             const selectEl = row.querySelector('.sale-item-select');
             if (!locEl || !selectEl) return;
 
-            const loc = normalizeLocation(locEl.value);
+            const rawLoc = locEl.value ? locEl.value.trim() : '';
+            const hasLoc = isValidLocation(rawLoc);
             const prevVal = preservedId !== undefined ? preservedId : selectEl.value;
-            selectEl.innerHTML = getSaleDropdownOptionsForLocation(loc);
 
-            if (prevVal && Array.from(selectEl.options).some(opt => String(opt.value) === String(prevVal))) {
+            selectEl.disabled = !hasLoc;
+            selectEl.innerHTML = getSaleDropdownOptionsForLocation(rawLoc);
+
+            if (hasLoc && prevVal && Array.from(selectEl.options).some(opt => String(opt.value) === String(prevVal))) {
                 selectEl.value = prevVal;
             }
         }
@@ -851,12 +883,14 @@
             const selectEl = row.querySelector('.purch-item-select');
             if (!locEl || !selectEl) return;
 
-            const loc = normalizeLocation(locEl.value);
+            const rawLoc = locEl.value ? locEl.value.trim() : '';
             const prevVal = preservedId !== undefined ? preservedId : selectEl.value;
-            selectEl.innerHTML = getPurchaseDropdownOptionsForLocation(loc);
+            selectEl.innerHTML = getPurchaseDropdownOptionsForLocation(rawLoc);
 
             if (prevVal) {
-                const matchedLocItem = findInventoryItem(prevVal, app.inventory.find(i => String(i.id) === String(prevVal)), loc);
+                const matchedLocItem = isValidLocation(rawLoc)
+                    ? findInventoryItem(prevVal, app.inventory.find(i => String(i.id) === String(prevVal)), rawLoc)
+                    : null;
                 const targetVal = matchedLocItem ? matchedLocItem.id : prevVal;
                 if (Array.from(selectEl.options).some(opt => String(opt.value) === String(targetVal))) {
                     selectEl.value = targetVal;
@@ -875,6 +909,10 @@
 
         function toggleTransferDropdown(event) {
             if (event) event.stopPropagation();
+            if (!hasTransferAccess()) {
+                syncTransferLockUI();
+                return;
+            }
             const menu = document.getElementById('transfer-multiselect-menu');
             const trigger = document.getElementById('transfer-multiselect-trigger');
             if (!menu || !trigger) return;
@@ -1172,6 +1210,10 @@
             return isSalesUnlocked || isAdminUnlocked;
         }
 
+        function hasTransferAccess() {
+            return isTransferUnlocked;
+        }
+
         function syncSalesLockUI() {
             const unlocked = hasSalesAccess();
             const lockScreen = document.getElementById('sales-lock-screen');
@@ -1182,6 +1224,22 @@
                 lockScreen.style.display = 'none';
                 unlockedContent.style.display = 'block';
                 document.getElementById('sales-lock-error').innerText = '';
+            } else {
+                lockScreen.style.display = 'block';
+                unlockedContent.style.display = 'none';
+            }
+        }
+
+        function syncTransferLockUI() {
+            const unlocked = hasTransferAccess();
+            const lockScreen = document.getElementById('transfer-lock-screen');
+            const unlockedContent = document.getElementById('transfer-unlocked-content');
+            if (!lockScreen || !unlockedContent) return;
+
+            if (unlocked) {
+                lockScreen.style.display = 'none';
+                unlockedContent.style.display = 'block';
+                document.getElementById('transfer-lock-error').innerText = '';
             } else {
                 lockScreen.style.display = 'block';
                 unlockedContent.style.display = 'none';
@@ -1208,12 +1266,45 @@
             }
         }
 
+        function unlockTransfers() {
+            const inputEl = document.getElementById('transfer-passcode-input');
+            const errorEl = document.getElementById('transfer-lock-error');
+            const enteredCode = inputEl ? inputEl.value.trim() : '';
+
+            if (enteredCode === TRANSFER_PIN) {
+                isTransferUnlocked = true;
+                if (inputEl) inputEl.value = '';
+                errorEl.innerText = '';
+                syncTransferLockUI();
+                renderTransferMultiSelectUI();
+                renderTransferHistory();
+            } else {
+                errorEl.innerText = 'Incorrect passcode. Please try again.';
+                if (inputEl) {
+                    inputEl.value = '';
+                    inputEl.focus();
+                }
+            }
+        }
+
         function lockSales() {
             isSalesUnlocked = false;
             cancelSaleEdit();
             const inputEl = document.getElementById('sales-passcode-input');
             if (inputEl) inputEl.value = '';
             syncSalesLockUI();
+        }
+
+        function lockTransfers() {
+            isTransferUnlocked = false;
+            selectedTransferItems = {};
+            const inputEl = document.getElementById('transfer-passcode-input');
+            if (inputEl) inputEl.value = '';
+            const menu = document.getElementById('transfer-multiselect-menu');
+            const trigger = document.getElementById('transfer-multiselect-trigger');
+            if (menu) menu.classList.remove('open');
+            if (trigger) trigger.classList.remove('open');
+            syncTransferLockUI();
         }
 
         function unlockAdmin() {
@@ -1268,7 +1359,14 @@
             }
 
             if (id === 'transfers') {
-                renderTransferMultiSelectUI();
+                syncTransferLockUI();
+                if (!hasTransferAccess()) {
+                    const pinInput = document.getElementById('transfer-passcode-input');
+                    if (pinInput) setTimeout(() => pinInput.focus(), 50);
+                } else {
+                    renderTransferMultiSelectUI();
+                    renderTransferHistory();
+                }
             }
             
             window.scrollTo(0,0);
@@ -1306,8 +1404,8 @@
             row.style.borderTop = "2px dashed var(--border)";
             row.style.paddingTop = "15px";
             row.innerHTML = `
-                <div class="form-group"><label>Source Location</label><select class="form-control sale-item-loc" required onchange="updateSaleRowProductOptions(this.closest('.sale-item-row'))"><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
-                <div class="form-group"><label>Product (Available in Location)</label><select class="form-control sale-item-select" required></select></div>
+                <div class="form-group"><label>Location</label><select class="form-control sale-item-loc" required onchange="updateSaleRowProductOptions(this.closest('.sale-item-row'))"><option value="" selected>Select Location...</option><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                <div class="form-group"><label>Product (Available in Location)</label><select class="form-control sale-item-select" required disabled><option value="">-- Select Location first --</option></select></div>
                 <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1"></div>
                 <div class="form-group"><label>Custom Unit Price (Opt)</label><input type="number" step="0.01" class="form-control sale-item-price" placeholder="Leave blank to use default"></div>
                 <div style="grid-column: 1 / -1; text-align: right; margin-top: -10px; margin-bottom: 10px;"><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('.sale-item-row').remove()">❌ Remove</button></div>`;
@@ -1323,7 +1421,7 @@
             row.style.borderTop = "2px dashed var(--border)";
             row.style.paddingTop = "15px";
             row.innerHTML = `
-                <div class="form-group"><label>Destination Location</label><select class="form-control purch-item-loc" required onchange="updatePurchaseRowProductOptions(this.closest('.purch-item-row'))"><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                <div class="form-group"><label>Location</label><select class="form-control purch-item-loc" required onchange="updatePurchaseRowProductOptions(this.closest('.purch-item-row'))"><option value="" selected>Select Location...</option><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
                 <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required></select></div>
                 <div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1"></div>
                 <div class="form-group"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div>
@@ -1344,8 +1442,8 @@
 
             document.getElementById('sales-items-container').innerHTML = `
                 <div class="form-row sale-item-row">
-                    <div class="form-group"><label>Source Location</label><select class="form-control sale-item-loc" required onchange="updateSaleRowProductOptions(this.closest('.sale-item-row'))"><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
-                    <div class="form-group"><label>Product (Available in Location)</label><select class="form-control sale-item-select" required></select></div>
+                    <div class="form-group"><label>Location</label><select class="form-control sale-item-loc" required onchange="updateSaleRowProductOptions(this.closest('.sale-item-row'))"><option value="" selected>Select Location...</option><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                    <div class="form-group"><label>Product (Available in Location)</label><select class="form-control sale-item-select" required disabled><option value="">-- Select Location first --</option></select></div>
                     <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1"></div>
                     <div class="form-group"><label>Custom Unit Price (Opt)</label><input type="number" step="0.01" class="form-control sale-item-price" placeholder="Leave blank to use default"></div>
                 </div>`;
@@ -1365,7 +1463,7 @@
 
             document.getElementById('purchases-items-container').innerHTML = `
                 <div class="form-row purch-item-row">
-                    <div class="form-group"><label>Destination Location</label><select class="form-control purch-item-loc" required onchange="updatePurchaseRowProductOptions(this.closest('.purch-item-row'))"><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                    <div class="form-group"><label>Location</label><select class="form-control purch-item-loc" required onchange="updatePurchaseRowProductOptions(this.closest('.purch-item-row'))"><option value="" selected>Select Location...</option><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
                     <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required></select></div>
                     <div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1"></div>
                     <div class="form-group"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div>
@@ -1399,7 +1497,7 @@
 
             document.getElementById('sales-items-container').innerHTML = `
                 <div class="form-row sale-item-row">
-                    <div class="form-group"><label>Source Location</label><select class="form-control sale-item-loc" required onchange="updateSaleRowProductOptions(this.closest('.sale-item-row'))"><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                    <div class="form-group"><label>Location</label><select class="form-control sale-item-loc" required onchange="updateSaleRowProductOptions(this.closest('.sale-item-row'))"><option value="">Select Location...</option><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
                     <div class="form-group"><label>Product (Available in Location)</label><select class="form-control sale-item-select" required></select></div>
                     <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1" value="${sale.qty}"></div>
                     <div class="form-group"><label>Unit Price (ETB)</label><input type="number" step="0.01" class="form-control sale-item-price" value="${unitPrice}" placeholder="Leave blank to use default"></div>
@@ -1447,7 +1545,7 @@
 
             document.getElementById('purchases-items-container').innerHTML = `
                 <div class="form-row purch-item-row">
-                    <div class="form-group"><label>Destination Location</label><select class="form-control purch-item-loc" required onchange="updatePurchaseRowProductOptions(this.closest('.purch-item-row'))"><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                    <div class="form-group"><label>Location</label><select class="form-control purch-item-loc" required onchange="updatePurchaseRowProductOptions(this.closest('.purch-item-row'))"><option value="">Select Location...</option><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
                     <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required></select></div>
                     <div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1" value="${entry.qty}"></div>
                     <div class="form-group"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" value="${savedPrice}" placeholder="Leave blank to keep current cost"></div>
@@ -1903,6 +2001,10 @@
         function renderTransferHistory() {
             const container = document.getElementById('transfer-history-container');
             if (!container) return;
+            if (!hasTransferAccess()) {
+                container.innerHTML = '';
+                return;
+            }
 
             const searchEl = document.getElementById('searchTransfers');
             const search = searchEl ? searchEl.value.trim().toLowerCase() : '';
@@ -2112,7 +2214,13 @@
             const dim = document.getElementById('item-dim').value.trim();
             const thick = document.getElementById('item-thick').value.trim() || '-';
             const len = document.getElementById('item-len').value.trim() || '-';
-            const loc = normalizeLocation(document.getElementById('item-loc').value);
+            const rawLoc = document.getElementById('item-loc').value ? document.getElementById('item-loc').value.trim() : '';
+            if (!isValidLocation(rawLoc)) {
+                alert("Please select a Location (Goro, Cambridge, or Store).");
+                document.getElementById('item-loc').focus();
+                return;
+            }
+            const loc = rawLoc;
             const purchPrice = parseFloat(document.getElementById('item-purch-price').value); 
             const price = parseFloat(document.getElementById('item-price').value);
             const qty = parseInt(document.getElementById('item-qty').value);
@@ -2197,8 +2305,13 @@
                 }
 
                 const row = document.querySelector('.sale-item-row');
+                const rawNewLoc = row.querySelector('.sale-item-loc').value ? row.querySelector('.sale-item-loc').value.trim() : '';
+                if (!isValidLocation(rawNewLoc)) {
+                    alert("Please select a Location (Goro, Cambridge, or Store).");
+                    return;
+                }
+                const newLoc = rawNewLoc;
                 const newItemId = row.querySelector('.sale-item-select').value;
-                const newLoc = normalizeLocation(row.querySelector('.sale-item-loc').value);
                 const newQty = parseInt(row.querySelector('.sale-item-qty').value);
                 const customPrice = parseFloat(row.querySelector('.sale-item-price').value);
 
@@ -2255,18 +2368,26 @@
             let itemsToProcess = [];
             const plannedDeductions = {};
             
-            rows.forEach(row => {
+            for (const row of rows) {
+                const rawLoc = row.querySelector('.sale-item-loc').value ? row.querySelector('.sale-item-loc').value.trim() : '';
+                if (!isValidLocation(rawLoc)) {
+                    alert("Please select a Location (Goro, Cambridge, or Store) for every sale item.");
+                    return;
+                }
+                const loc = rawLoc;
                 const id = row.querySelector('.sale-item-select').value;
-                const loc = normalizeLocation(row.querySelector('.sale-item-loc').value);
                 const qty = parseInt(row.querySelector('.sale-item-qty').value);
                 const customPrice = parseFloat(row.querySelector('.sale-item-price').value);
-                if(!id || isNaN(qty)) return;
+                if (!id || isNaN(qty) || qty < 1) {
+                    alert("Please select a product and valid quantity for every sale item.");
+                    return;
+                }
                 
                 const item = findInventoryItem(id, app.inventory.find(i => i.id == id), loc);
                 if (!item) {
                     allValid = false;
                     alert(`Selected product does not exist in ${loc}!`);
-                    return;
+                    break;
                 }
                 const alreadyPlanned = plannedDeductions[item.id] || 0;
                 if (item.qty - alreadyPlanned >= qty) {
@@ -2275,8 +2396,9 @@
                 } else {
                     allValid = false;
                     alert(`Not enough stock in ${loc} for ${item.dimensions}! Available: ${Math.max(0, item.qty - alreadyPlanned)}`);
+                    break;
                 }
-            });
+            }
             
             if(allValid && itemsToProcess.length > 0) {
                 const receiptId = Date.now().toString();
@@ -2319,8 +2441,13 @@
                 }
 
                 const row = document.querySelector('.purch-item-row');
+                const rawNewLoc = row.querySelector('.purch-item-loc').value ? row.querySelector('.purch-item-loc').value.trim() : '';
+                if (!isValidLocation(rawNewLoc)) {
+                    alert("Please select a Location (Goro, Cambridge, or Store).");
+                    return;
+                }
+                const newLoc = rawNewLoc;
                 const newItemId = row.querySelector('.purch-item-select').value;
-                const newLoc = normalizeLocation(row.querySelector('.purch-item-loc').value);
                 const newQty = parseInt(row.querySelector('.purch-item-qty').value);
                 const customPurchPrice = parseFloat(row.querySelector('.purch-item-price').value);
 
@@ -2368,36 +2495,48 @@
 
             // HANDLE NEW PURCHASE CREATION
             const rows = document.querySelectorAll('.purch-item-row');
-            let processed = 0;
-            const invoiceId = Date.now().toString();
-            rows.forEach((row, index) => {
+            const entriesToAdd = [];
+            for (const row of rows) {
+                const rawLoc = row.querySelector('.purch-item-loc').value ? row.querySelector('.purch-item-loc').value.trim() : '';
+                if (!isValidLocation(rawLoc)) {
+                    alert("Please select a Location (Goro, Cambridge, or Store) for every purchase item.");
+                    return;
+                }
+                const loc = rawLoc;
                 const id = row.querySelector('.purch-item-select').value;
-                const loc = normalizeLocation(row.querySelector('.purch-item-loc').value);
                 const qty = parseInt(row.querySelector('.purch-item-qty').value);
                 const customPurchPrice = parseFloat(row.querySelector('.purch-item-price').value);
-                if(!id || isNaN(qty)) return;
-                
-                const item = ensureLocationInventoryRecord(id, loc);
-                if(item) { 
-                    item.qty += qty; 
-                    openLocationSections.inventory[loc] = true;
-                    openLocationSections.purchases[loc] = true;
-                    if(!isNaN(customPurchPrice)) {
-                        item.purchPrice = customPurchPrice;
+                if (!id || isNaN(qty) || qty < 1) {
+                    alert("Please select a product and valid quantity for every purchase item.");
+                    return;
+                }
+                entriesToAdd.push({ id, loc, qty, customPurchPrice });
+            }
+
+            let processed = 0;
+            const invoiceId = Date.now().toString();
+            entriesToAdd.forEach((entry, index) => {
+                const item = ensureLocationInventoryRecord(entry.id, entry.loc);
+                if (item) {
+                    item.qty += entry.qty;
+                    openLocationSections.inventory[entry.loc] = true;
+                    openLocationSections.purchases[entry.loc] = true;
+                    if (!isNaN(entry.customPurchPrice)) {
+                        item.purchPrice = entry.customPurchPrice;
                     }
-                    const purchaseRecord = { 
+                    const purchaseRecord = {
                         id: invoiceId + "_" + index,
                         invoiceId: invoiceId,
-                        date: date, 
+                        date: date,
                         itemId: item.id,
-                        location: loc,
-                        qty, 
-                        supplier: supplier 
+                        location: entry.loc,
+                        qty: entry.qty,
+                        supplier: supplier
                     };
-                    if (!isNaN(customPurchPrice)) {
-                        purchaseRecord.purchPriceAtEntry = customPurchPrice;
+                    if (!isNaN(entry.customPurchPrice)) {
+                        purchaseRecord.purchPriceAtEntry = entry.customPurchPrice;
                     }
-                    app.purchases.push(purchaseRecord); 
+                    app.purchases.push(purchaseRecord);
                     processed++;
                 }
             });
@@ -2412,6 +2551,10 @@
         // --- BATCH MULTI-SELECT STOCK TRANSFER SUBMIT ---
         document.getElementById('transfer-form').addEventListener('submit', e => {
             e.preventDefault();
+            if (!hasTransferAccess()) {
+                syncTransferLockUI();
+                return;
+            }
             const date = document.getElementById('transfer-date').value;
             const fromLoc = normalizeLocation(document.getElementById('transfer-from-loc').value);
             const toLoc = normalizeLocation(document.getElementById('transfer-to-loc').value);
@@ -2490,6 +2633,10 @@
         });
 
         function deleteTransfer(transferId) {
+            if (!hasTransferAccess()) {
+                syncTransferLockUI();
+                return;
+            }
             if (!confirm("Delete this transfer record and return stock back to the source location?")) return;
             const tr = (app.transfers || []).find(t => t.id === transferId);
             if (!tr) return;
@@ -2513,6 +2660,10 @@
         }
 
         function deleteTransfersByDate(date, toLocation) {
+            if (!hasTransferAccess()) {
+                syncTransferLockUI();
+                return;
+            }
             const targetLoc = toLocation ? normalizeLocation(toLocation) : null;
             const matches = (app.transfers || []).filter(t => {
                 if (t.date !== date) return false;
@@ -2529,6 +2680,10 @@
         }
 
         function printLocationTransfersByDate(date, toLocation) {
+            if (!hasTransferAccess()) {
+                syncTransferLockUI();
+                return;
+            }
             const targetLoc = normalizeLocation(toLocation);
             const entries = (app.transfers || []).filter(t => t.date === date && normalizeLocation(t.toLocation) === targetLoc);
             if (entries.length === 0) {
@@ -2847,7 +3002,7 @@
             document.getElementById('btn-submit-item').innerText = 'Add / Update Item';
             document.getElementById('btn-submit-item').className = 'btn btn-primary';
             document.getElementById('add-item-form').reset();
-            document.getElementById('item-loc').value = 'Goro';
+            document.getElementById('item-loc').value = '';
             document.getElementById('cancel-btn').style.display = 'none';
         }
         function wipeData() { if(confirm("Delete ALL data?")) { app = { inventory: [], sales: [], purchases: [], loans: [], transfers: [] }; saveToCloud(); } }
@@ -3145,6 +3300,7 @@
 
         setDates();
         syncSalesLockUI();
+        syncTransferLockUI();
         refresh();
     </script>
 </body>
