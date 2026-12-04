@@ -141,7 +141,7 @@
             .form-control { font-size: 16px; padding: 10px; } /* Prevents iOS auto-zoom */
             
             .flex-between { flex-direction: column; align-items: flex-start; gap: 15px; }
-            .flex-between input { width: 100% !important; }
+            .flex-between input, .flex-between select { width: 100% !important; }
             
             /* ALLOW TABLES TO FIT ON SCREEN PROPERLY */
             .table-container { overflow-x: auto; }
@@ -195,9 +195,8 @@
         .group-header:hover { background: #f4f4f5; }
         .group-details { display: none; background: #ffffff; border-bottom: 1px solid var(--border); }
         .group-details.open { display: block; }
-        .flex-between { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; }
+        .flex-between { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; gap: 12px; flex-wrap: wrap; }
         .badge { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: bold; background: #18181b; color: #ffffff; }
-        .sub-metric { font-size: 0.82rem; color: var(--text-muted); font-weight: normal; margin-top: 2px; }
 
         /* --- LOADER --- */
         #cloud-loader { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.92); z-index: 100; display: flex; justify-content: center; align-items: center; flex-direction: column; font-weight: bold; color: var(--accent); }
@@ -308,7 +307,7 @@
                     <button type="button" class="btn btn-outline" onclick="printReorderList()">🖨️ Print Reorder List</button>
                 </div>
                 <div class="table-container" style="border-top: 4px solid var(--danger);">
-                    <table><thead><tr><th>Product</th><th>Dimensions</th><th>Thick</th><th>Qty Left</th></tr></thead><tbody id="dash-low-stock-table"></tbody></table>
+                    <table><thead><tr><th>Product</th><th>Dimensions</th><th>Thick</th><th>Location</th><th>Qty Left</th></tr></thead><tbody id="dash-low-stock-table"></tbody></table>
                 </div>
             </div>
         </section>
@@ -316,10 +315,18 @@
         <section id="inventory" class="section active">
             <div class="flex-between">
                 <h1>Inventory Management</h1>
-                <input type="text" id="searchInput" class="form-control" placeholder="🔍 Search..." style="width: 300px;" onkeyup="renderInventory()">
+                <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                    <select id="filter-inv-location" class="form-control" style="width:170px;" onchange="renderInventory()">
+                        <option value="ALL">All Locations</option>
+                        <option value="Goro">Goro</option>
+                        <option value="Cambridge">Cambridge</option>
+                        <option value="Store">Store</option>
+                    </select>
+                    <input type="text" id="searchInput" class="form-control" placeholder="🔍 Search..." style="width: 260px;" onkeyup="renderInventory()">
+                </div>
             </div>
             <div class="panel" id="inventory-panel">
-                <div class="edit-banner" id="inv-edit-banner">✏️ Editing Product — Update Type or item fields below and click Save Changes.</div>
+                <div class="edit-banner" id="inv-edit-banner">✏️ Editing Product — Update Type, Location, or item fields below and click Save Changes.</div>
                 <h3 id="inv-form-title">Add New Product</h3>
                 <form id="add-item-form">
                     <datalist id="list-types"></datalist><datalist id="list-dims"></datalist>
@@ -338,7 +345,15 @@
                     </div>
                     
                     <div class="form-row">
-                        <div class="form-group" style="grid-column: 1 / -1;"><label id="item-qty-label">Quantity</label><input type="number" id="item-qty" class="form-control" required></div>
+                        <div class="form-group"><label id="item-qty-label">Quantity</label><input type="number" id="item-qty" class="form-control" required></div>
+                        <div class="form-group">
+                            <label for="item-loc">Location</label>
+                            <select id="item-loc" class="form-control" required>
+                                <option value="Goro">Goro</option>
+                                <option value="Cambridge">Cambridge</option>
+                                <option value="Store">Store</option>
+                            </select>
+                        </div>
                     </div>
                     
                     <button type="submit" id="btn-submit-item" class="btn btn-primary">Add / Update Item</button>
@@ -376,8 +391,9 @@
                         <div id="sales-items-container">
                             <div class="form-row sale-item-row">
                                 <div class="form-group"><label>Product</label><select class="form-control sale-item-select" required></select></div>
+                                <div class="form-group"><label>Source Location</label><select class="form-control sale-item-loc" required><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
                                 <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1"></div>
-                                <div class="form-group" style="grid-column: 1 / -1;"><label>Custom Unit Price (Opt)</label><input type="number" step="0.01" class="form-control sale-item-price" placeholder="Leave blank to use default"></div>
+                                <div class="form-group"><label>Custom Unit Price (Opt)</label><input type="number" step="0.01" class="form-control sale-item-price" placeholder="Leave blank to use default"></div>
                             </div>
                         </div>
                         
@@ -390,7 +406,7 @@
                 </div>
                 <div class="flex-between">
                     <h2>Sales History</h2>
-                    <div style="display: flex; gap: 10px;">
+                    <div style="display: flex; gap: 10px; flex-wrap:wrap;">
                         <input type="text" id="searchSales" class="form-control" placeholder="Search Customer..." style="width:200px;" onkeyup="renderSalesHistory()">
                         <input type="date" id="filter-sales-date" class="form-control" style="width:150px;">
                         <button class="btn btn-outline" onclick="printFilteredSalesReport()">🖨️ Print By Date</button>
@@ -413,8 +429,9 @@
                     <div id="purchases-items-container">
                         <div class="form-row purch-item-row">
                             <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required></select></div>
+                            <div class="form-group"><label>Destination Location</label><select class="form-control purch-item-loc" required><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
                             <div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1"></div>
-                            <div class="form-group" style="grid-column: 1 / -1;"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div>
+                            <div class="form-group"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div>
                         </div>
                     </div>
                     
@@ -427,7 +444,7 @@
             </div>
             <div class="flex-between">
                 <h2>Stock Entry History</h2>
-                <div style="display: flex; gap: 10px;">
+                <div style="display: flex; gap: 10px; flex-wrap:wrap;">
                     <input type="date" id="filter-purch-date" class="form-control" style="width:150px;">
                     <button class="btn btn-outline" onclick="printFilteredPurchaseHistory()">🖨️ Print By Date</button>
                 </div>
@@ -464,7 +481,7 @@
             </div>
             <div class="table-container">
                 <table>
-                    <thead><tr><th>Product</th><th>Qty</th></tr></thead>
+                    <thead><tr><th>Product</th><th>Location</th><th>Qty</th></tr></thead>
                     <tbody id="worker-report-table-body"></tbody>
                 </table>
             </div>
@@ -480,11 +497,11 @@
             </div>
             <div class="table-container">
                 <table>
-                    <thead><tr><th>Product</th><th>Purch. Price</th><th>Unit Price</th><th>Qty</th><th>Total Value</th><th>Expected Profit</th></tr></thead>
+                    <thead><tr><th>Product</th><th>Location</th><th>Purch. Price</th><th>Unit Price</th><th>Qty</th><th>Total Value</th><th>Expected Profit</th></tr></thead>
                     <tbody id="report-table-body"></tbody>
                     <tfoot>
                         <tr style="background:#f4f4f5; font-weight:bold;">
-                            <td colspan="4" style="text-align:right;">GRAND TOTAL ASSET VALUE:</td>
+                            <td colspan="5" style="text-align:right;">GRAND TOTAL ASSET VALUE:</td>
                             <td id="report-total-value" style="color:var(--primary);">ETB 0.00</td>
                             <td id="report-total-profit" style="color:var(--success);">ETB 0.00</td>
                         </tr>
@@ -543,6 +560,75 @@
         // GLOBAL VARIABLE FOR DROPDOWNS
         window.dropdownOpts = ""; 
 
+        const VALID_LOCATIONS = ["Goro", "Cambridge", "Store"];
+
+        function normalizeLocation(loc) {
+            if (!loc) return "Goro";
+            const cleaned = String(loc).trim().toLowerCase();
+            if (cleaned === "cambridge") return "Cambridge";
+            if (cleaned === "store") return "Store";
+            if (cleaned === "goro") return "Goro";
+            return "Goro";
+        }
+
+        function migrateInventoryLocationsToGoro() {
+            let migrated = false;
+            if (!Array.isArray(app.inventory)) {
+                app.inventory = [];
+                return false;
+            }
+            app.inventory.forEach(item => {
+                if (!item) return;
+                const normalized = normalizeLocation(item.location);
+                if (item.location !== normalized) {
+                    item.location = normalized;
+                    migrated = true;
+                }
+            });
+            return migrated;
+        }
+
+        function findInventoryItem(itemId, fallbackSpecs, location) {
+            const targetLoc = normalizeLocation(location);
+            const byId = itemId ? app.inventory.find(i => String(i.id) === String(itemId)) : null;
+            if (byId && normalizeLocation(byId.location) === targetLoc) {
+                return byId;
+            }
+            const ref = byId || fallbackSpecs;
+            if (!ref) return byId || null;
+
+            return app.inventory.find(i =>
+                (i.type || "").trim().toLowerCase() === (ref.type || "").trim().toLowerCase() &&
+                (i.dimensions || "").trim().toLowerCase() === (ref.dimensions || "").trim().toLowerCase() &&
+                (i.thickness || "-").trim().toLowerCase() === (ref.thickness || "-").trim().toLowerCase() &&
+                (i.length || "-").trim().toLowerCase() === (ref.length || "-").trim().toLowerCase() &&
+                normalizeLocation(i.location) === targetLoc
+            ) || null;
+        }
+
+        function ensureLocationInventoryRecord(sourceItemId, location) {
+            const targetLoc = normalizeLocation(location);
+            const baseItem = app.inventory.find(i => String(i.id) === String(sourceItemId));
+            if (!baseItem) return null;
+
+            let locItem = findInventoryItem(sourceItemId, baseItem, targetLoc);
+            if (!locItem) {
+                locItem = {
+                    id: Date.now().toString() + "_" + Math.random().toString(36).slice(2, 7),
+                    type: baseItem.type,
+                    dimensions: baseItem.dimensions,
+                    thickness: baseItem.thickness || "-",
+                    length: baseItem.length || "-",
+                    purchPrice: parseFloat(baseItem.purchPrice) || 0,
+                    price: parseFloat(baseItem.price) || 0,
+                    qty: 0,
+                    location: targetLoc
+                };
+                app.inventory.push(locItem);
+            }
+            return locItem;
+        }
+
         const firebaseConfig = {
             apiKey: "AIzaSyC_vAEfamk6fcaSsRbLiXyqajCgMXWpKI0",
             authDomain: "addis-steel.firebaseapp.com",
@@ -567,6 +653,10 @@
                 if(!app.sales) app.sales = [];
                 if(!app.purchases) app.purchases = [];
                 if(!app.loans) app.loans = [];
+                const didMigrate = migrateInventoryLocationsToGoro();
+                if (didMigrate) {
+                    db.collection('birhan_data').doc('main').set(app);
+                }
                 refresh();
             } else { 
                 // CRITICAL FIX: DO NOT auto-save here! This caused the wipe.
@@ -580,6 +670,7 @@
 
         function saveToCloud() { 
             if (isDataSynced) {
+                migrateInventoryLocationsToGoro();
                 db.collection('birhan_data').doc('main').set(app); 
             } else {
                 alert("Please wait for data to sync before saving!");
@@ -698,7 +789,15 @@
         }
         
         function formatMoney(n) { return 'ETB ' + parseFloat(n).toLocaleString('en-ET', {minimumFractionDigits:2}); }
-        function getItemName(id) { const i = app.inventory.find(x => x.id == id); return i ? `${i.type} ${i.dimensions} (${i.thickness})` : 'Unknown'; }
+        function getItemName(id) {
+            const i = app.inventory.find(x => x.id == id);
+            return i ? `${i.type} ${i.dimensions} (${i.thickness})` : 'Unknown';
+        }
+        function getItemFullLabel(id, explicitLoc) {
+            const i = app.inventory.find(x => x.id == id);
+            const loc = normalizeLocation(explicitLoc || (i && i.location));
+            return i ? `${i.type} ${i.dimensions} (${i.thickness}) [${loc}]` : `Unknown [${loc}]`;
+        }
 
         function get30DayWindowBounds() {
             const now = new Date();
@@ -725,7 +824,12 @@
             row.className = 'form-row sale-item-row';
             row.style.borderTop = "2px dashed var(--border)";
             row.style.paddingTop = "15px";
-            row.innerHTML = `<div class="form-group"><label>Product</label><select class="form-control sale-item-select" required>${window.dropdownOpts}</select></div><div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1"></div><div class="form-group" style="grid-column: 1 / -1;"><label>Custom Unit Price (Opt)</label><input type="number" step="0.01" class="form-control sale-item-price" placeholder="Leave blank to use default"></div><div style="grid-column: 1 / -1; text-align: right; margin-top: -10px; margin-bottom: 10px;"><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('.sale-item-row').remove()">❌ Remove</button></div>`;
+            row.innerHTML = `
+                <div class="form-group"><label>Product</label><select class="form-control sale-item-select" required>${window.dropdownOpts}</select></div>
+                <div class="form-group"><label>Source Location</label><select class="form-control sale-item-loc" required><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1"></div>
+                <div class="form-group"><label>Custom Unit Price (Opt)</label><input type="number" step="0.01" class="form-control sale-item-price" placeholder="Leave blank to use default"></div>
+                <div style="grid-column: 1 / -1; text-align: right; margin-top: -10px; margin-bottom: 10px;"><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('.sale-item-row').remove()">❌ Remove</button></div>`;
             container.appendChild(row);
         }
 
@@ -736,7 +840,12 @@
             row.className = 'form-row purch-item-row';
             row.style.borderTop = "2px dashed var(--border)";
             row.style.paddingTop = "15px";
-            row.innerHTML = `<div class="form-group"><label>Product</label><select class="form-control purch-item-select" required>${window.dropdownOpts}</select></div><div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1"></div><div class="form-group" style="grid-column: 1 / -1;"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div><div style="grid-column: 1 / -1; text-align: right; margin-top: -10px; margin-bottom: 10px;"><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('.purch-item-row').remove()">❌ Remove</button></div>`;
+            row.innerHTML = `
+                <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required>${window.dropdownOpts}</select></div>
+                <div class="form-group"><label>Destination Location</label><select class="form-control purch-item-loc" required><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                <div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1"></div>
+                <div class="form-group"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div>
+                <div style="grid-column: 1 / -1; text-align: right; margin-top: -10px; margin-bottom: 10px;"><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('.purch-item-row').remove()">❌ Remove</button></div>`;
             container.appendChild(row);
         }
 
@@ -753,8 +862,9 @@
             document.getElementById('sales-items-container').innerHTML = `
                 <div class="form-row sale-item-row">
                     <div class="form-group"><label>Product</label><select class="form-control sale-item-select" required>${window.dropdownOpts}</select></div>
+                    <div class="form-group"><label>Source Location</label><select class="form-control sale-item-loc" required><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
                     <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1"></div>
-                    <div class="form-group" style="grid-column: 1 / -1;"><label>Custom Unit Price (Opt)</label><input type="number" step="0.01" class="form-control sale-item-price" placeholder="Leave blank to use default"></div>
+                    <div class="form-group"><label>Custom Unit Price (Opt)</label><input type="number" step="0.01" class="form-control sale-item-price" placeholder="Leave blank to use default"></div>
                 </div>`;
             setDates();
         }
@@ -772,8 +882,9 @@
             document.getElementById('purchases-items-container').innerHTML = `
                 <div class="form-row purch-item-row">
                     <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required>${window.dropdownOpts}</select></div>
+                    <div class="form-group"><label>Destination Location</label><select class="form-control purch-item-loc" required><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
                     <div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1"></div>
-                    <div class="form-group" style="grid-column: 1 / -1;"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div>
+                    <div class="form-group"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div>
                 </div>`;
             setDates();
         }
@@ -797,16 +908,20 @@
             document.getElementById('sale-date').value = sale.date;
             document.getElementById('sale-customer').value = sale.customer || '';
 
+            const matchedItem = app.inventory.find(i => i.id == sale.itemId);
+            const saleLoc = normalizeLocation(sale.location || (matchedItem && matchedItem.location));
             const unitPrice = sale.priceAtSale !== undefined ? sale.priceAtSale : (sale.qty ? (sale.total / sale.qty) : '');
+
             document.getElementById('sales-items-container').innerHTML = `
                 <div class="form-row sale-item-row">
                     <div class="form-group"><label>Product</label><select class="form-control sale-item-select" required>${window.dropdownOpts}</select></div>
+                    <div class="form-group"><label>Source Location</label><select class="form-control sale-item-loc" required><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
                     <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1" value="${sale.qty}"></div>
-                    <div class="form-group" style="grid-column: 1 / -1;"><label>Unit Price (ETB)</label><input type="number" step="0.01" class="form-control sale-item-price" value="${unitPrice}" placeholder="Leave blank to use default"></div>
+                    <div class="form-group"><label>Unit Price (ETB)</label><input type="number" step="0.01" class="form-control sale-item-price" value="${unitPrice}" placeholder="Leave blank to use default"></div>
                 </div>`;
 
-            const selectEl = document.querySelector('#sales-items-container .sale-item-select');
-            selectEl.value = sale.itemId;
+            document.querySelector('#sales-items-container .sale-item-select').value = sale.itemId;
+            document.querySelector('#sales-items-container .sale-item-loc').value = saleLoc;
 
             document.getElementById('sales-panel').scrollIntoView({ behavior: 'smooth' });
         }
@@ -830,16 +945,20 @@
             document.getElementById('purch-date').value = entry.date;
             document.getElementById('purch-supp').value = entry.supplier || '';
 
+            const matchedItem = app.inventory.find(i => i.id == entry.itemId);
+            const purchLoc = normalizeLocation(entry.location || (matchedItem && matchedItem.location));
             const savedPrice = entry.purchPriceAtEntry !== undefined ? entry.purchPriceAtEntry : '';
+
             document.getElementById('purchases-items-container').innerHTML = `
                 <div class="form-row purch-item-row">
                     <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required>${window.dropdownOpts}</select></div>
+                    <div class="form-group"><label>Destination Location</label><select class="form-control purch-item-loc" required><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
                     <div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1" value="${entry.qty}"></div>
-                    <div class="form-group" style="grid-column: 1 / -1;"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" value="${savedPrice}" placeholder="Leave blank to keep current cost"></div>
+                    <div class="form-group"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" value="${savedPrice}" placeholder="Leave blank to keep current cost"></div>
                 </div>`;
 
-            const selectEl = document.querySelector('#purchases-items-container .purch-item-select');
-            selectEl.value = entry.itemId;
+            document.querySelector('#purchases-items-container .purch-item-select').value = entry.itemId;
+            document.querySelector('#purchases-items-container .purch-item-loc').value = purchLoc;
 
             document.getElementById('purchases-panel').scrollIntoView({ behavior: 'smooth' });
         }
@@ -990,7 +1109,7 @@
 
             if(low.length > 0) {
                 document.getElementById('low-stock-section').style.display = 'block';
-                document.getElementById('dash-low-stock-table').innerHTML = low.map(i => `<tr><td><b>${i.type}</b></td><td>${i.dimensions}</td><td>${i.thickness}</td><td style="color:var(--danger); font-weight:bold;">${i.qty}</td></tr>`).join('');
+                document.getElementById('dash-low-stock-table').innerHTML = low.map(i => `<tr><td><b>${i.type}</b></td><td>${i.dimensions}</td><td>${i.thickness}</td><td><span class="badge">${normalizeLocation(i.location)}</span></td><td style="color:var(--danger); font-weight:bold;">${i.qty}</td></tr>`).join('');
             } else { document.getElementById('low-stock-section').style.display = 'none'; }
         }
 
@@ -998,13 +1117,21 @@
 
         function renderInventory() {
             const term = document.getElementById('searchInput').value.toLowerCase();
-            const filtered = app.inventory.filter(i => (i.type||"").toLowerCase().includes(term) || (i.dimensions||"").toLowerCase().includes(term));
+            const locFilterEl = document.getElementById('filter-inv-location');
+            const selectedLoc = locFilterEl ? locFilterEl.value : 'ALL';
+
+            const filtered = app.inventory.filter(i => {
+                const matchesTerm = (i.type||"").toLowerCase().includes(term) || (i.dimensions||"").toLowerCase().includes(term) || normalizeLocation(i.location).toLowerCase().includes(term);
+                const matchesLoc = selectedLoc === 'ALL' || normalizeLocation(i.location) === selectedLoc;
+                return matchesTerm && matchesLoc;
+            });
+
             const groups = {}; filtered.forEach(item => { if(!groups[item.type]) groups[item.type] = []; groups[item.type].push(item); });
             let html = '';
             Object.keys(groups).sort().forEach(type => {
-                const items = groups[type].sort((a,b) => (a.dimensions||"").localeCompare(b.dimensions||"", undefined, {numeric:true}));
+                const items = groups[type].sort((a,b) => (a.dimensions||"").localeCompare(b.dimensions||"", undefined, {numeric:true}) || normalizeLocation(a.location).localeCompare(normalizeLocation(b.location)));
                 const escapedType = type.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-                html += `<div class="group-header" onclick="this.nextElementSibling.classList.toggle('open')"><div><span style="font-weight:bold; color:var(--primary);">📂 ${type}</span></div><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); renameProductType('${escapedType}')">✏️ Rename Type</button><span style="font-size:0.9rem;">${items.length} Items ▼</span></div></div><div class="group-details"><div class="table-container"><table><thead><tr><th>Dim</th><th>Thick/Len</th><th>Price</th><th style="text-align:center;">Cost Added</th><th>Qty</th><th>Actions</th></tr></thead><tbody>${items.map(i => `<tr><td><b>${i.dimensions}</b></td><td>${i.thickness} / ${i.length}</td><td>${formatMoney(i.price)}</td><td style="text-align:center;">${i.purchPrice ? '✅' : '-'}</td><td style="color:${i.qty<LOW_STOCK_THRESHOLD?'var(--danger)':'inherit'}; font-weight:bold;">${i.qty}</td><td><button class="btn btn-warning btn-sm" onclick="duplicateItem('${i.id}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="delItem('${i.id}')">Del</button></td></tr>`).join('')}</tbody></table></div></div>`;
+                html += `<div class="group-header" onclick="this.nextElementSibling.classList.toggle('open')"><div><span style="font-weight:bold; color:var(--primary);">📂 ${type}</span></div><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); renameProductType('${escapedType}')">✏️ Rename Type</button><span style="font-size:0.9rem;">${items.length} Items ▼</span></div></div><div class="group-details"><div class="table-container"><table><thead><tr><th>Dim</th><th>Thick/Len</th><th>Loc</th><th>Price</th><th style="text-align:center;">Cost Added</th><th>Qty</th><th>Actions</th></tr></thead><tbody>${items.map(i => `<tr><td><b>${i.dimensions}</b></td><td>${i.thickness} / ${i.length}</td><td><span class="badge">${normalizeLocation(i.location)}</span></td><td>${formatMoney(i.price)}</td><td style="text-align:center;">${i.purchPrice ? '✅' : '-'}</td><td style="color:${i.qty<LOW_STOCK_THRESHOLD?'var(--danger)':'inherit'}; font-weight:bold;">${i.qty}</td><td><button class="btn btn-warning btn-sm" onclick="duplicateItem('${i.id}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="delItem('${i.id}')">Del</button></td></tr>`).join('')}</tbody></table></div></div>`;
             });
             document.getElementById('inventory-container').innerHTML = html || '<div style="padding:20px;">No items.</div>';
             const types = [...new Set(app.inventory.map(i => i.type))].sort(); document.getElementById('list-types').innerHTML = types.map(t=>`<option value="${t}">`).join('');
@@ -1034,9 +1161,13 @@
                     <div class="group-details">
                         <div class="table-container">
                             <table>
-                                <thead><tr><th>Client</th><th>Item</th><th>Qty</th><th>Total</th><th></th></tr></thead>
+                                <thead><tr><th>Client</th><th>Item</th><th>Location</th><th>Qty</th><th>Total</th><th></th></tr></thead>
                                 <tbody>
-                                    ${groups[date].map(s => `<tr><td>${s.customer||'-'}</td><td>${getItemName(s.itemId)}</td><td>${s.qty}</td><td>${formatMoney(s.total)}</td><td style="display:flex; gap:5px;"><button class="btn btn-warning btn-sm" onclick="editSale('${s.id}')">Edit</button><button class="btn btn-primary btn-sm" onclick="printReceipt('${s.id}')">Print</button><button class="btn btn-danger btn-sm" onclick="deleteSale('${s.id}')">Delete</button></td></tr>`).join('')}
+                                    ${groups[date].map(s => {
+                                        const itemRef = app.inventory.find(i => i.id == s.itemId);
+                                        const loc = normalizeLocation(s.location || (itemRef && itemRef.location));
+                                        return `<tr><td>${s.customer||'-'}</td><td>${getItemName(s.itemId)}</td><td><span class="badge">${loc}</span></td><td>${s.qty}</td><td>${formatMoney(s.total)}</td><td style="display:flex; gap:5px;"><button class="btn btn-warning btn-sm" onclick="editSale('${s.id}')">Edit</button><button class="btn btn-primary btn-sm" onclick="printReceipt('${s.id}')">Print</button><button class="btn btn-danger btn-sm" onclick="deleteSale('${s.id}')">Delete</button></td></tr>`;
+                                    }).join('')}
                                 </tbody>
                             </table>
                         </div>
@@ -1060,9 +1191,13 @@
                     <div class="group-details">
                         <div class="table-container">
                             <table>
-                                <thead><tr><th>Supplier</th><th>Item</th><th>Qty Added</th><th></th></tr></thead>
+                                <thead><tr><th>Supplier</th><th>Item</th><th>Location</th><th>Qty Added</th><th></th></tr></thead>
                                 <tbody>
-                                    ${groups[date].map(p => `<tr><td>${p.supplier||'-'}</td><td>${getItemName(p.itemId)}</td><td>${p.qty}</td><td style="display:flex; gap:5px;"><button class="btn btn-warning btn-sm" onclick="editPurchase('${p.id}')">Edit</button><button class="btn btn-danger btn-sm" onclick="deletePurchase('${p.id}')">Delete</button></td></tr>`).join('')}
+                                    ${groups[date].map(p => {
+                                        const itemRef = app.inventory.find(i => i.id == p.itemId);
+                                        const loc = normalizeLocation(p.location || (itemRef && itemRef.location));
+                                        return `<tr><td>${p.supplier||'-'}</td><td>${getItemName(p.itemId)}</td><td><span class="badge">${loc}</span></td><td>${p.qty}</td><td style="display:flex; gap:5px;"><button class="btn btn-warning btn-sm" onclick="editPurchase('${p.id}')">Edit</button><button class="btn btn-danger btn-sm" onclick="deletePurchase('${p.id}')">Delete</button></td></tr>`;
+                                    }).join('')}
                                 </tbody>
                             </table>
                         </div>
@@ -1089,6 +1224,7 @@
             document.getElementById('item-purch-price').value = item.purchPrice || ''; 
             document.getElementById('item-price').value = item.price; 
             document.getElementById('item-qty').value = item.qty; 
+            document.getElementById('item-loc').value = normalizeLocation(item.location);
             document.getElementById('cancel-btn').style.display = 'inline-block'; window.scrollTo({top:0, behavior:'smooth'});
         }
 
@@ -1098,6 +1234,7 @@
             const dim = document.getElementById('item-dim').value.trim();
             const thick = document.getElementById('item-thick').value.trim() || '-';
             const len = document.getElementById('item-len').value.trim() || '-';
+            const loc = normalizeLocation(document.getElementById('item-loc').value);
             const purchPrice = parseFloat(document.getElementById('item-purch-price').value); 
             const price = parseFloat(document.getElementById('item-price').value);
             const qty = parseInt(document.getElementById('item-qty').value);
@@ -1105,14 +1242,33 @@
             if (editingItemId) {
                 const targetItem = app.inventory.find(i => i.id == editingItemId);
                 if (targetItem) {
-                    targetItem.type = type;
-                    targetItem.dimensions = dim;
-                    targetItem.thickness = thick;
-                    targetItem.length = len;
-                    targetItem.price = price;
-                    targetItem.qty = isNaN(qty) ? targetItem.qty : qty;
-                    if (!isNaN(purchPrice)) {
-                        targetItem.purchPrice = purchPrice;
+                    const duplicateTarget = app.inventory.find(i =>
+                        String(i.id) !== String(targetItem.id) &&
+                        (i.type||"").trim().toLowerCase()===type.toLowerCase() &&
+                        (i.dimensions||"").trim().toLowerCase()===dim.toLowerCase() &&
+                        (i.thickness||"-").trim().toLowerCase()===thick.toLowerCase() &&
+                        (i.length||"-").trim().toLowerCase()===len.toLowerCase() &&
+                        normalizeLocation(i.location)===loc
+                    );
+
+                    if (duplicateTarget) {
+                        duplicateTarget.qty += (isNaN(qty) ? 0 : qty);
+                        duplicateTarget.price = price;
+                        if (!isNaN(purchPrice)) {
+                            duplicateTarget.purchPrice = purchPrice;
+                        }
+                        app.inventory = app.inventory.filter(i => String(i.id) !== String(targetItem.id));
+                    } else {
+                        targetItem.type = type;
+                        targetItem.dimensions = dim;
+                        targetItem.thickness = thick;
+                        targetItem.length = len;
+                        targetItem.location = loc;
+                        targetItem.price = price;
+                        targetItem.qty = isNaN(qty) ? targetItem.qty : qty;
+                        if (!isNaN(purchPrice)) {
+                            targetItem.purchPrice = purchPrice;
+                        }
                     }
                     saveToCloud();
                     resetForm();
@@ -1120,16 +1276,23 @@
                 }
             }
             
-            const exist = app.inventory.find(i => (i.type||"").toLowerCase()===type.toLowerCase() && (i.dimensions||"").toLowerCase()===dim.toLowerCase() && (i.thickness||"").toLowerCase()===thick.toLowerCase() && (i.length||"").toLowerCase()===len.toLowerCase());
+            const exist = app.inventory.find(i =>
+                (i.type||"").trim().toLowerCase()===type.toLowerCase() &&
+                (i.dimensions||"").trim().toLowerCase()===dim.toLowerCase() &&
+                (i.thickness||"-").trim().toLowerCase()===thick.toLowerCase() &&
+                (i.length||"-").trim().toLowerCase()===len.toLowerCase() &&
+                normalizeLocation(i.location)===loc
+            );
             if(exist) { 
                 exist.type = type;
+                exist.location = loc;
                 exist.qty += qty; 
                 exist.price = price; 
                 if(!isNaN(purchPrice)) {
                     exist.purchPrice = purchPrice; 
                 }
             } else { 
-                app.inventory.push({ id: Date.now().toString(), type, dimensions: dim, thickness: thick, length: len, purchPrice: (isNaN(purchPrice) ? 0 : purchPrice), price, qty, location: '' }); 
+                app.inventory.push({ id: Date.now().toString(), type, dimensions: dim, thickness: thick, length: len, purchPrice: (isNaN(purchPrice) ? 0 : purchPrice), price, qty, location: loc }); 
             }
             saveToCloud(); resetForm();
         });
@@ -1155,44 +1318,46 @@
 
                 const row = document.querySelector('.sale-item-row');
                 const newItemId = row.querySelector('.sale-item-select').value;
+                const newLoc = normalizeLocation(row.querySelector('.sale-item-loc').value);
                 const newQty = parseInt(row.querySelector('.sale-item-qty').value);
                 const customPrice = parseFloat(row.querySelector('.sale-item-price').value);
 
                 if (!newItemId || isNaN(newQty) || newQty < 1) {
-                    alert("Please select a valid product and quantity.");
+                    alert("Please select a valid product, location, and quantity.");
                     return;
                 }
 
-                const oldItem = app.inventory.find(i => i.id == existingSale.itemId);
-                const newItem = app.inventory.find(i => i.id == newItemId);
+                const oldLoc = normalizeLocation(existingSale.location || (app.inventory.find(i => i.id == existingSale.itemId)?.location));
+                const oldItem = findInventoryItem(existingSale.itemId, app.inventory.find(i => i.id == existingSale.itemId), oldLoc);
+                const newItem = findInventoryItem(newItemId, app.inventory.find(i => i.id == newItemId), newLoc);
 
                 if (!newItem) {
-                    alert("Selected product not found in inventory.");
+                    alert(`Product is not available in ${newLoc} inventory.`);
                     return;
                 }
 
-                // 1. Temporarily refund old quantity
+                // 1. Temporarily refund old quantity to its original location
                 if (oldItem) {
                     oldItem.qty += parseInt(existingSale.qty);
                 }
 
-                // 2. Verify sufficient stock for updated quantity
+                // 2. Verify sufficient stock at the selected source location
                 if (newItem.qty < newQty) {
-                    // Rollback refund if insufficient stock
                     if (oldItem) {
                         oldItem.qty -= parseInt(existingSale.qty);
                     }
-                    alert(`Not enough stock for ${newItem.dimensions}! Available: ${newItem.qty + (oldItem && oldItem.id === newItem.id ? parseInt(existingSale.qty) : 0)}`);
+                    alert(`Not enough stock in ${newLoc} for ${newItem.dimensions}! Available: ${newItem.qty}`);
                     return;
                 }
 
-                // 3. Deduct new quantity and update record
+                // 3. Deduct new quantity from selected source location and update record
                 newItem.qty -= newQty;
                 const finalPrice = !isNaN(customPrice) ? customPrice : newItem.price;
 
                 existingSale.date = date;
                 existingSale.customer = customer;
-                existingSale.itemId = newItemId;
+                existingSale.itemId = newItem.id;
+                existingSale.location = newLoc;
                 existingSale.qty = newQty;
                 existingSale.priceAtSale = finalPrice;
                 existingSale.total = newQty * finalPrice;
@@ -1207,30 +1372,42 @@
             const rows = document.querySelectorAll('.sale-item-row');
             let allValid = true;
             let itemsToProcess = [];
+            const plannedDeductions = {};
             
             rows.forEach(row => {
                 const id = row.querySelector('.sale-item-select').value;
+                const loc = normalizeLocation(row.querySelector('.sale-item-loc').value);
                 const qty = parseInt(row.querySelector('.sale-item-qty').value);
                 const customPrice = parseFloat(row.querySelector('.sale-item-price').value);
                 if(!id || isNaN(qty)) return;
                 
-                const item = app.inventory.find(i => i.id == id);
-                if(item && item.qty >= qty) {
-                    itemsToProcess.push({ item, qty, id, customPrice });
+                const item = findInventoryItem(id, app.inventory.find(i => i.id == id), loc);
+                if (!item) {
+                    allValid = false;
+                    alert(`Selected product does not exist in ${loc}!`);
+                    return;
+                }
+                const alreadyPlanned = plannedDeductions[item.id] || 0;
+                if (item.qty - alreadyPlanned >= qty) {
+                    plannedDeductions[item.id] = alreadyPlanned + qty;
+                    itemsToProcess.push({ item, qty, loc, customPrice });
                 } else {
                     allValid = false;
-                    alert(`Not enough stock for ${item ? item.dimensions : 'selected item'}!`);
+                    alert(`Not enough stock in ${loc} for ${item.dimensions}! Available: ${Math.max(0, item.qty - alreadyPlanned)}`);
                 }
             });
             
             if(allValid && itemsToProcess.length > 0) {
+                const receiptId = Date.now().toString();
                 itemsToProcess.forEach((p, index) => {
                     p.item.qty -= p.qty;
                     const finalPrice = !isNaN(p.customPrice) ? p.customPrice : p.item.price;
                     app.sales.push({ 
-                        id: Date.now().toString() + index, 
+                        id: receiptId + "_" + index,
+                        receiptId: receiptId,
                         date: date, 
-                        itemId: p.id, 
+                        itemId: p.item.id,
+                        location: p.loc,
                         qty: p.qty, 
                         customer: customer, 
                         total: p.qty * finalPrice, 
@@ -1261,28 +1438,30 @@
 
                 const row = document.querySelector('.purch-item-row');
                 const newItemId = row.querySelector('.purch-item-select').value;
+                const newLoc = normalizeLocation(row.querySelector('.purch-item-loc').value);
                 const newQty = parseInt(row.querySelector('.purch-item-qty').value);
                 const customPurchPrice = parseFloat(row.querySelector('.purch-item-price').value);
 
                 if (!newItemId || isNaN(newQty) || newQty < 1) {
-                    alert("Please select a valid product and quantity.");
+                    alert("Please select a valid product, location, and quantity.");
                     return;
                 }
 
-                const oldItem = app.inventory.find(i => i.id == existingEntry.itemId);
-                const newItem = app.inventory.find(i => i.id == newItemId);
+                const oldLoc = normalizeLocation(existingEntry.location || (app.inventory.find(i => i.id == existingEntry.itemId)?.location));
+                const oldItem = findInventoryItem(existingEntry.itemId, app.inventory.find(i => i.id == existingEntry.itemId), oldLoc);
+                const newItem = ensureLocationInventoryRecord(newItemId, newLoc);
 
                 if (!newItem) {
                     alert("Selected product not found in inventory.");
                     return;
                 }
 
-                // 1. Subtract old added quantity
+                // 1. Subtract old added quantity from its original location
                 if (oldItem) {
                     oldItem.qty -= parseInt(existingEntry.qty);
                 }
 
-                // 2. Add new quantity and update purchase price if provided
+                // 2. Add new quantity strictly to the selected destination location
                 newItem.qty += newQty;
                 if (!isNaN(customPurchPrice)) {
                     newItem.purchPrice = customPurchPrice;
@@ -1290,7 +1469,8 @@
 
                 existingEntry.date = date;
                 existingEntry.supplier = supplier;
-                existingEntry.itemId = newItemId;
+                existingEntry.itemId = newItem.id;
+                existingEntry.location = newLoc;
                 existingEntry.qty = newQty;
                 if (!isNaN(customPurchPrice)) {
                     existingEntry.purchPriceAtEntry = customPurchPrice;
@@ -1305,22 +1485,26 @@
             // HANDLE NEW PURCHASE CREATION
             const rows = document.querySelectorAll('.purch-item-row');
             let processed = 0;
+            const invoiceId = Date.now().toString();
             rows.forEach((row, index) => {
                 const id = row.querySelector('.purch-item-select').value;
+                const loc = normalizeLocation(row.querySelector('.purch-item-loc').value);
                 const qty = parseInt(row.querySelector('.purch-item-qty').value);
                 const customPurchPrice = parseFloat(row.querySelector('.purch-item-price').value);
                 if(!id || isNaN(qty)) return;
                 
-                const item = app.inventory.find(i => i.id == id);
+                const item = ensureLocationInventoryRecord(id, loc);
                 if(item) { 
                     item.qty += qty; 
                     if(!isNaN(customPurchPrice)) {
-                        item.purchPrice = customPurchPrice; // Update master inventory
+                        item.purchPrice = customPurchPrice;
                     }
                     const purchaseRecord = { 
-                        id: Date.now().toString() + index, 
+                        id: invoiceId + "_" + index,
+                        invoiceId: invoiceId,
                         date: date, 
-                        itemId: id, 
+                        itemId: item.id,
+                        location: loc,
                         qty, 
                         supplier: supplier 
                     };
@@ -1367,7 +1551,7 @@
         function refresh() {
             renderDashboard(); renderInventory(); renderSalesHistory(); renderPurchaseHistory();
             
-            window.dropdownOpts = `<option value="">-- Select --</option>` + app.inventory.map(i => `<option value="${i.id}">${i.type} ${i.dimensions} (${i.thickness}) (${i.qty})</option>`).join('');
+            window.dropdownOpts = `<option value="">-- Select --</option>` + app.inventory.map(i => `<option value="${i.id}">${i.type} ${i.dimensions} (${i.thickness}) — ${normalizeLocation(i.location)} (${i.qty})</option>`).join('');
             
             document.querySelectorAll('.sale-item-select, .purch-item-select').forEach(el => {
                 const currentVal = el.value;
@@ -1384,16 +1568,19 @@
                 if(tc !== 0) return tc;
                 let dc = (a.dimensions||"").localeCompare(b.dimensions||"", undefined, {numeric:true});
                 if(dc !== 0) return dc;
-                return (a.thickness||"").localeCompare(b.thickness||"", undefined, {numeric:true});
+                let thc = (a.thickness||"").localeCompare(b.thickness||"", undefined, {numeric:true});
+                if(thc !== 0) return thc;
+                return normalizeLocation(a.location).localeCompare(normalizeLocation(b.location));
             });
             
             document.getElementById('report-table-body').innerHTML = sortedForReport.map(i => {
+                const loc = normalizeLocation(i.location);
                 const val = i.price * i.qty; 
                 const profit = (i.price - (i.purchPrice || 0)) * i.qty; 
                 totalVal += val;
                 totalProfit += profit;
                 
-                return `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td>${formatMoney(i.purchPrice || 0)}</td><td>${formatMoney(i.price)}</td><td>${i.qty}</td><td style="font-weight:bold;">${formatMoney(val)}</td><td style="color:var(--success); font-weight:bold;">${formatMoney(profit)}</td></tr>`;
+                return `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td><span class="badge">${loc}</span></td><td>${formatMoney(i.purchPrice || 0)}</td><td>${formatMoney(i.price)}</td><td>${i.qty}</td><td style="font-weight:bold;">${formatMoney(val)}</td><td style="color:var(--success); font-weight:bold;">${formatMoney(profit)}</td></tr>`;
             }).join('');
             
             document.getElementById('report-total-value').innerText = formatMoney(totalVal);
@@ -1401,7 +1588,8 @@
 
             // WORKER REPORT (No Money)
             document.getElementById('worker-report-table-body').innerHTML = sortedForReport.map(i => {
-                return `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td style="font-weight:bold;">${i.qty}</td></tr>`;
+                const loc = normalizeLocation(i.location);
+                return `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td><span class="badge">${loc}</span></td><td style="font-weight:bold;">${i.qty}</td></tr>`;
             }).join('');
         }
 
@@ -1421,7 +1609,8 @@
                 if (editingSaleId === saleId) resetSalesFormUI();
                 const sale = app.sales.find(s => s.id === saleId);
                 if(sale) {
-                    const item = app.inventory.find(i => i.id === sale.itemId);
+                    const loc = normalizeLocation(sale.location || (app.inventory.find(i => i.id == sale.itemId)?.location));
+                    const item = findInventoryItem(sale.itemId, app.inventory.find(i => i.id == sale.itemId), loc);
                     if(item) item.qty += parseInt(sale.qty);
                     app.sales = app.sales.filter(s => s.id !== saleId);
                     saveToCloud();
@@ -1433,7 +1622,8 @@
                 if (editingPurchaseId === pId) resetPurchasesFormUI();
                 const entry = app.purchases.find(p => p.id === pId);
                 if(entry) {
-                    const item = app.inventory.find(i => i.id === entry.itemId);
+                    const loc = normalizeLocation(entry.location || (app.inventory.find(i => i.id == entry.itemId)?.location));
+                    const item = findInventoryItem(entry.itemId, app.inventory.find(i => i.id == entry.itemId), loc);
                     if(item) item.qty -= parseInt(entry.qty);
                     app.purchases = app.purchases.filter(p => p.id !== pId);
                     saveToCloud();
@@ -1485,10 +1675,11 @@
             document.getElementById('btn-submit-item').innerText = 'Add / Update Item';
             document.getElementById('btn-submit-item').className = 'btn btn-primary';
             document.getElementById('add-item-form').reset();
+            document.getElementById('item-loc').value = 'Goro';
             document.getElementById('cancel-btn').style.display = 'none';
         }
         function wipeData() { if(confirm("Delete ALL data?")) { app = { inventory: [], sales: [], purchases: [], loans: [] }; saveToCloud(); } }
-        function exportCSV() { let csv = "Type,Dim,Thick,Len,Price,Qty,Total\n" + app.inventory.map(i => `${i.type},${i.dimensions},${i.thickness},${i.length},${i.price},${i.qty},${i.price*i.qty}`).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = 'Stock.csv'; a.click(); }
+        function exportCSV() { let csv = "Type,Dim,Thick,Len,Location,Price,Qty,Total\n" + app.inventory.map(i => `${i.type},${i.dimensions},${i.thickness},${i.length},${normalizeLocation(i.location)},${i.price},${i.qty},${i.price*i.qty}`).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = 'Stock.csv'; a.click(); }
 
         // --- BACKUP & RESTORE FUNCTIONS ---
         function exportDatabaseJSON() {
@@ -1517,6 +1708,7 @@
                             if(!app.sales) app.sales = [];
                             if(!app.purchases) app.purchases = [];
                             if(!app.loans) app.loans = [];
+                            migrateInventoryLocationsToGoro();
                             
                             saveToCloud();
                             alert("Backup Restored Successfully!");
@@ -1541,7 +1733,9 @@
                     if (typeCmp !== 0) return typeCmp;
                     const dimCmp = (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true });
                     if (dimCmp !== 0) return dimCmp;
-                    return (a.thickness || "").localeCompare(b.thickness || "", undefined, { numeric: true });
+                    const thickCmp = (a.thickness || "").localeCompare(b.thickness || "", undefined, { numeric: true });
+                    if (thickCmp !== 0) return thickCmp;
+                    return normalizeLocation(a.location).localeCompare(normalizeLocation(b.location));
                 });
 
             if (lowItems.length === 0) {
@@ -1551,7 +1745,7 @@
 
             const rows = lowItems.map(i => {
                 const suggestedOrder = Math.max(0, LOW_STOCK_THRESHOLD - i.qty);
-                return `<tr><td>${i.type}</td><td>${i.dimensions}</td><td>${i.thickness} / ${i.length || '-'}</td><td style="font-weight:bold; color:#b91c1c;">${i.qty}</td><td>${suggestedOrder}</td></tr>`;
+                return `<tr><td>${i.type}</td><td>${i.dimensions}</td><td>${i.thickness} / ${i.length || '-'}</td><td>${normalizeLocation(i.location)}</td><td style="font-weight:bold; color:#b91c1c;">${i.qty}</td><td>${suggestedOrder}</td></tr>`;
             }).join('');
 
             const html = `
@@ -1567,6 +1761,7 @@
                                 <th>Product</th>
                                 <th>Dimensions</th>
                                 <th>Thick / Len</th>
+                                <th>Location</th>
                                 <th>Qty Left</th>
                                 <th>Suggested Order</th>
                             </tr>
@@ -1585,7 +1780,9 @@
                 return;
             }
             const s = app.sales.find(x => x.id == id); if(!s) return;
-            const html = `<div class="receipt-box"><div style="text-align:center; border-bottom:1px dashed black; margin-bottom:10px;"><b>BIRHAN STEEL</b><br>RECEIPT</div>Date: ${s.date}<br>Client: ${s.customer||'Walk-in'}<table style="width:100%; margin-top:10px; border-top:1px dashed black;"><tr><td>${getItemName(s.itemId)}</td><td>x${s.qty}</td><td style="text-align:right;">${formatMoney(s.total)}</td></tr></table><div style="text-align:right; margin-top:10px; border-top:1px dashed black;"><b>TOTAL: ${formatMoney(s.total)}</b></div></div>`;
+            const itemRef = app.inventory.find(i => i.id == s.itemId);
+            const loc = normalizeLocation(s.location || (itemRef && itemRef.location));
+            const html = `<div class="receipt-box"><div style="text-align:center; border-bottom:1px dashed black; margin-bottom:10px;"><b>BIRHAN STEEL</b><br>RECEIPT</div>Date: ${s.date}<br>Client: ${s.customer||'Walk-in'}<br>Location: ${loc}<table style="width:100%; margin-top:10px; border-top:1px dashed black;"><tr><td>${getItemName(s.itemId)}</td><td>x${s.qty}</td><td style="text-align:right;">${formatMoney(s.total)}</td></tr></table><div style="text-align:right; margin-top:10px; border-top:1px dashed black;"><b>TOTAL: ${formatMoney(s.total)}</b></div></div>`;
             document.getElementById('print-area').innerHTML = html; window.print();
         }
         
@@ -1607,7 +1804,11 @@
             }
             
             const total = sales.reduce((sum,s) => sum+s.total, 0);
-            const html = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Daily Sales Report: ${filterDate}</h3></div><table class="report-table"><thead><tr><th>Client</th><th>Item</th><th>Qty</th><th>Total</th></tr></thead><tbody>${sales.map(s => `<tr><td>${s.customer||'-'}</td><td>${getItemName(s.itemId)}</td><td>${s.qty}</td><td>${formatMoney(s.total)}</td></tr>`).join('')}</tbody></table><h3 style="text-align:right;">Total: ${formatMoney(total)}</h3></div>`;
+            const html = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Daily Sales Report: ${filterDate}</h3></div><table class="report-table"><thead><tr><th>Client</th><th>Item</th><th>Location</th><th>Qty</th><th>Total</th></tr></thead><tbody>${sales.map(s => {
+                const itemRef = app.inventory.find(i => i.id == s.itemId);
+                const loc = normalizeLocation(s.location || (itemRef && itemRef.location));
+                return `<tr><td>${s.customer||'-'}</td><td>${getItemName(s.itemId)}</td><td>${loc}</td><td>${s.qty}</td><td>${formatMoney(s.total)}</td></tr>`;
+            }).join('')}</tbody></table><h3 style="text-align:right;">Total: ${formatMoney(total)}</h3></div>`;
             document.getElementById('print-area').innerHTML = html; window.print();
         }
 
@@ -1622,7 +1823,11 @@
                 alert("No stock entries found for this date.");
                 return;
             }
-            const html = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Daily Stock Entry Report: ${filterDate}</h3></div><table class="report-table"><thead><tr><th>Supplier</th><th>Item</th><th>Qty Added</th></tr></thead><tbody>${entries.map(p => `<tr><td>${p.supplier||'-'}</td><td>${getItemName(p.itemId)}</td><td>${p.qty}</td></tr>`).join('')}</tbody></table></div>`;
+            const html = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Daily Stock Entry Report: ${filterDate}</h3></div><table class="report-table"><thead><tr><th>Supplier</th><th>Item</th><th>Location</th><th>Qty Added</th></tr></thead><tbody>${entries.map(p => {
+                const itemRef = app.inventory.find(i => i.id == p.itemId);
+                const loc = normalizeLocation(p.location || (itemRef && itemRef.location));
+                return `<tr><td>${p.supplier||'-'}</td><td>${getItemName(p.itemId)}</td><td>${loc}</td><td>${p.qty}</td></tr>`;
+            }).join('')}</tbody></table></div>`;
             document.getElementById('print-area').innerHTML = html; window.print();
         }
         
@@ -1633,12 +1838,20 @@
             }
             const sales = app.sales.filter(s => s.date === date);
             const total = sales.reduce((sum,s) => sum+s.total, 0);
-            const html = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Daily Sales Report: ${date}</h3></div><table class="report-table"><thead><tr><th>Client</th><th>Item</th><th>Qty</th><th>Total</th></tr></thead><tbody>${sales.map(s => `<tr><td>${s.customer||'-'}</td><td>${getItemName(s.itemId)}</td><td>${s.qty}</td><td>${formatMoney(s.total)}</td></tr>`).join('')}</tbody></table><h3 style="text-align:right;">Total: ${formatMoney(total)}</h3></div>`;
+            const html = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Daily Sales Report: ${date}</h3></div><table class="report-table"><thead><tr><th>Client</th><th>Item</th><th>Location</th><th>Qty</th><th>Total</th></tr></thead><tbody>${sales.map(s => {
+                const itemRef = app.inventory.find(i => i.id == s.itemId);
+                const loc = normalizeLocation(s.location || (itemRef && itemRef.location));
+                return `<tr><td>${s.customer||'-'}</td><td>${getItemName(s.itemId)}</td><td>${loc}</td><td>${s.qty}</td><td>${formatMoney(s.total)}</td></tr>`;
+            }).join('')}</tbody></table><h3 style="text-align:right;">Total: ${formatMoney(total)}</h3></div>`;
             document.getElementById('print-area').innerHTML = html; window.print();
         }
         function printDailyPurchaseReport(date) {
             const entries = app.purchases.filter(p => p.date === date);
-            const html = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Daily Stock Entry Report: ${date}</h3></div><table class="report-table"><thead><tr><th>Supplier</th><th>Item</th><th>Qty Added</th></tr></thead><tbody>${entries.map(p => `<tr><td>${p.supplier||'-'}</td><td>${getItemName(p.itemId)}</td><td>${p.qty}</td></tr>`).join('')}</tbody></table></div>`;
+            const html = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Daily Stock Entry Report: ${date}</h3></div><table class="report-table"><thead><tr><th>Supplier</th><th>Item</th><th>Location</th><th>Qty Added</th></tr></thead><tbody>${entries.map(p => {
+                const itemRef = app.inventory.find(i => i.id == p.itemId);
+                const loc = normalizeLocation(p.location || (itemRef && itemRef.location));
+                return `<tr><td>${p.supplier||'-'}</td><td>${getItemName(p.itemId)}</td><td>${loc}</td><td>${p.qty}</td></tr>`;
+            }).join('')}</tbody></table></div>`;
             document.getElementById('print-area').innerHTML = html; window.print();
         }
         function printStockReport() {
@@ -1650,17 +1863,20 @@
                 const items = app.inventory.filter(i => i.type === t).sort((a, b) => {
                     const dimCmp = (a.dimensions || "").localeCompare(b.dimensions || "", undefined, {numeric: true});
                     if (dimCmp !== 0) return dimCmp;
-                    return (a.thickness || "").localeCompare(b.thickness || "", undefined, {numeric: true});
+                    const thickCmp = (a.thickness || "").localeCompare(b.thickness || "", undefined, {numeric: true});
+                    if (thickCmp !== 0) return thickCmp;
+                    return normalizeLocation(a.location).localeCompare(normalizeLocation(b.location));
                 });
-                return `<tr class="report-group-row"><td colspan="6">📂 ${t}</td></tr>` + items.map(i => {
+                return `<tr class="report-group-row"><td colspan="7">📂 ${t}</td></tr>` + items.map(i => {
+                    const loc = normalizeLocation(i.location);
                     const val = i.price * i.qty; 
                     const profit = (i.price - (i.purchPrice || 0)) * i.qty;
                     totalVal += val;
                     totalProfit += profit;
-                    return `<tr><td>${i.dimensions} (${i.thickness})</td><td>${formatMoney(i.purchPrice || 0)}</td><td>${formatMoney(i.price)}</td><td>${i.qty}</td><td style="text-align:right;">${formatMoney(val)}</td><td style="text-align:right; color:green;">${formatMoney(profit)}</td></tr>`;
+                    return `<tr><td>${i.dimensions} (${i.thickness})</td><td>${loc}</td><td>${formatMoney(i.purchPrice || 0)}</td><td>${formatMoney(i.price)}</td><td>${i.qty}</td><td style="text-align:right;">${formatMoney(val)}</td><td style="text-align:right; color:green;">${formatMoney(profit)}</td></tr>`;
                 }).join('');
             }).join('');
-            document.getElementById('print-area').innerHTML = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Current Stock Report</h3><p>Generated: ${date}</p></div><table class="report-table"><thead><tr><th>Product</th><th>Purch. Price</th><th>Unit Price</th><th>Qty</th><th>Total Value</th><th>Expected Profit</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="4" style="text-align:right; font-weight:bold;">GRAND TOTAL:</td><td style="text-align:right; font-weight:bold;">${formatMoney(totalVal)}</td><td style="text-align:right; font-weight:bold; color:green;">${formatMoney(totalProfit)}</td></tr></tfoot></table></div>`;
+            document.getElementById('print-area').innerHTML = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Current Stock Report</h3><p>Generated: ${date}</p></div><table class="report-table"><thead><tr><th>Product</th><th>Location</th><th>Purch. Price</th><th>Unit Price</th><th>Qty</th><th>Total Value</th><th>Expected Profit</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="5" style="text-align:right; font-weight:bold;">GRAND TOTAL:</td><td style="text-align:right; font-weight:bold;">${formatMoney(totalVal)}</td><td style="text-align:right; font-weight:bold; color:green;">${formatMoney(totalProfit)}</td></tr></tfoot></table></div>`;
             window.print();
         }
 
@@ -1671,13 +1887,16 @@
                 const items = app.inventory.filter(i => i.type === t).sort((a, b) => {
                     const dimCmp = (a.dimensions || "").localeCompare(b.dimensions || "", undefined, {numeric: true});
                     if (dimCmp !== 0) return dimCmp;
-                    return (a.thickness || "").localeCompare(b.thickness || "", undefined, {numeric: true});
+                    const thickCmp = (a.thickness || "").localeCompare(b.thickness || "", undefined, {numeric: true});
+                    if (thickCmp !== 0) return thickCmp;
+                    return normalizeLocation(a.location).localeCompare(normalizeLocation(b.location));
                 });
-                return `<tr class="report-group-row"><td colspan="2">📂 ${t}</td></tr>` + items.map(i => {
-                    return `<tr><td>${i.dimensions} (${i.thickness})</td><td>${i.qty}</td></tr>`;
+                return `<tr class="report-group-row"><td colspan="3">📂 ${t}</td></tr>` + items.map(i => {
+                    const loc = normalizeLocation(i.location);
+                    return `<tr><td>${i.dimensions} (${i.thickness})</td><td>${loc}</td><td>${i.qty}</td></tr>`;
                 }).join('');
             }).join('');
-            document.getElementById('print-area').innerHTML = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Current Stock Report (Worker)</h3><p>Generated: ${date}</p></div><table class="report-table"><thead><tr><th>Product</th><th>Qty</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+            document.getElementById('print-area').innerHTML = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Current Stock Report (Worker)</h3><p>Generated: ${date}</p></div><table class="report-table"><thead><tr><th>Product</th><th>Location</th><th>Qty</th></tr></thead><tbody>${rows}</tbody></table></div>`;
             window.print();
         }
 
