@@ -147,6 +147,7 @@
             .table-container { overflow-x: auto; }
             table { min-width: 600px; } 
             th, td { padding: 8px; font-size: 0.85rem; }
+            .transfer-selected-row { flex-direction: column; align-items: stretch !important; }
         }
 
         /* Rest of the provided Styles */
@@ -169,6 +170,95 @@
         .form-control { width: 100%; padding: 12px 16px; border: 2px solid var(--border); border-radius: 8px; font-size: 1rem; background: #ffffff; color: var(--text-main); }
         .form-control:focus { outline: none; border-color: var(--accent); }
         .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+
+        /* --- MULTI-SELECT CHECKBOX DROPDOWN (TRANSFER) --- */
+        .multiselect-wrapper { position: relative; width: 100%; }
+        .multiselect-trigger {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            font-size: 1rem;
+            background: #ffffff;
+            color: var(--text-main);
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            text-align: left;
+            font-weight: 500;
+        }
+        .multiselect-trigger:hover, .multiselect-trigger.open { border-color: var(--accent); }
+        .multiselect-menu {
+            display: none;
+            position: absolute;
+            top: calc(100% + 6px);
+            left: 0;
+            width: 100%;
+            background: #ffffff;
+            border: 2px solid var(--primary);
+            border-radius: 10px;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16);
+            z-index: 40;
+            overflow: hidden;
+        }
+        .multiselect-menu.open { display: block; }
+        .multiselect-toolbar {
+            padding: 10px 12px;
+            background: #f4f4f5;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .multiselect-search {
+            flex: 1;
+            min-width: 140px;
+            padding: 7px 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.9rem;
+        }
+        .multiselect-search:focus { outline: none; border-color: var(--accent); }
+        .multiselect-list { max-height: 250px; overflow-y: auto; }
+        .multiselect-option {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--border);
+            cursor: pointer;
+            transition: background-color 0.15s;
+        }
+        .multiselect-option:last-child { border-bottom: none; }
+        .multiselect-option:hover { background: #fef2f2; }
+        .multiselect-option-left { display: flex; align-items: center; gap: 10px; font-size: 0.92rem; }
+        .multiselect-option input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+        .transfer-selected-box {
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: #fafafa;
+            padding: 14px;
+            margin-bottom: 20px;
+        }
+        .transfer-selected-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            background: #ffffff;
+            border: 1px solid var(--border);
+            border-left: 4px solid var(--accent);
+            border-radius: 8px;
+            padding: 10px 14px;
+            margin-bottom: 10px;
+        }
+        .transfer-selected-row:last-child { margin-bottom: 0; }
+        .transfer-qty-controls { display: flex; align-items: center; gap: 8px; }
+        .transfer-qty-controls input { width: 100px; padding: 8px 10px; font-size: 0.95rem; }
         
         .btn { padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer; font-size: 0.95rem; font-weight: 600; transition: transform 0.1s, background-color 0.2s; }
         .btn:active { transform: scale(0.98); }
@@ -463,7 +553,7 @@
                     <div class="form-row">
                         <div class="form-group">
                             <label>From (Source Location)</label>
-                            <select id="transfer-from-loc" class="form-control" required onchange="updateTransferProductOptions()">
+                            <select id="transfer-from-loc" class="form-control" required onchange="onTransferSourceLocationChange()">
                                 <option value="Goro">Goro</option>
                                 <option value="Cambridge">Cambridge</option>
                                 <option value="Store">Store</option>
@@ -478,11 +568,31 @@
                             </select>
                         </div>
                     </div>
-                    <div class="form-row">
-                        <div class="form-group"><label>Product (Available in Source)</label><select id="transfer-item-select" class="form-control" required></select></div>
-                        <div class="form-group"><label>Qty to Transfer</label><input type="number" id="transfer-qty" class="form-control" required min="1" placeholder="0"></div>
+
+                    <div class="form-group">
+                        <label>Products to Transfer (Multi-Select from Source Location)</label>
+                        <div class="multiselect-wrapper" id="transfer-multiselect">
+                            <button type="button" class="multiselect-trigger" id="transfer-multiselect-trigger" onclick="toggleTransferDropdown(event)">
+                                <span id="transfer-multiselect-label">-- Select products from Goro --</span>
+                                <span>▼</span>
+                            </button>
+                            <div class="multiselect-menu" id="transfer-multiselect-menu" onclick="event.stopPropagation()">
+                                <div class="multiselect-toolbar">
+                                    <input type="text" id="transfer-dropdown-search" class="multiselect-search" placeholder="🔍 Filter products..." onkeyup="renderTransferChecklist()">
+                                    <button type="button" class="btn btn-outline btn-sm" onclick="selectAllTransferProducts()">Select All</button>
+                                    <button type="button" class="btn btn-outline btn-sm" onclick="clearAllTransferProducts()">Clear</button>
+                                </div>
+                                <div class="multiselect-list" id="transfer-checklist-container"></div>
+                            </div>
+                        </div>
                     </div>
-                    <button type="submit" class="btn btn-primary" style="width:100%;">🔄 Transfer Stock</button>
+
+                    <div id="transfer-selected-container" style="display:none;">
+                        <label style="display:block; margin-bottom:8px; font-weight:600; font-size:0.9rem;">Selected Items &amp; Transfer Quantities</label>
+                        <div class="transfer-selected-box" id="transfer-selected-items"></div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" style="width:100%;">🔄 Transfer Selected Stock</button>
                 </form>
             </div>
             <div class="flex-between">
@@ -598,6 +708,11 @@
         let editingItemId = null;
         let editingSaleId = null;
         let editingPurchaseId = null;
+
+        // ==========================================
+        // MULTI-SELECT TRANSFER STATE
+        // ==========================================
+        let selectedTransferItems = {}; // { [itemId]: qty }
         
         // GLOBAL VARIABLE FOR DROPDOWNS
         window.dropdownOpts = ""; 
@@ -725,22 +840,208 @@
             }
         }
 
-        function updateTransferProductOptions() {
+        // --- MULTI-SELECT TRANSFER FUNCTIONS ---
+        function getTransferSourceItems() {
+            const fromEl = document.getElementById('transfer-from-loc');
+            const fromLoc = normalizeLocation(fromEl ? fromEl.value : 'Goro');
+            return app.inventory
+                .filter(i => normalizeLocation(i.location) === fromLoc && (parseInt(i.qty) || 0) > 0)
+                .sort((a, b) => (a.type || "").localeCompare(b.type || "") || (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true }));
+        }
+
+        function toggleTransferDropdown(event) {
+            if (event) event.stopPropagation();
+            const menu = document.getElementById('transfer-multiselect-menu');
+            const trigger = document.getElementById('transfer-multiselect-trigger');
+            if (!menu || !trigger) return;
+            const willOpen = !menu.classList.contains('open');
+            menu.classList.toggle('open', willOpen);
+            trigger.classList.toggle('open', willOpen);
+            if (willOpen) {
+                const searchInput = document.getElementById('transfer-dropdown-search');
+                if (searchInput) setTimeout(() => searchInput.focus(), 30);
+            }
+        }
+
+        document.addEventListener('click', (e) => {
+            const wrapper = document.getElementById('transfer-multiselect');
+            const menu = document.getElementById('transfer-multiselect-menu');
+            const trigger = document.getElementById('transfer-multiselect-trigger');
+            if (wrapper && menu && trigger && !wrapper.contains(e.target)) {
+                menu.classList.remove('open');
+                trigger.classList.remove('open');
+            }
+        });
+
+        function onTransferSourceLocationChange() {
             const fromEl = document.getElementById('transfer-from-loc');
             const toEl = document.getElementById('transfer-to-loc');
-            const selectEl = document.getElementById('transfer-item-select');
-            if (!fromEl || !selectEl) return;
-
-            const fromLoc = normalizeLocation(fromEl.value);
+            const fromLoc = normalizeLocation(fromEl ? fromEl.value : 'Goro');
             if (toEl && normalizeLocation(toEl.value) === fromLoc) {
                 const altLoc = VALID_LOCATIONS.find(l => l !== fromLoc);
                 if (altLoc) toEl.value = altLoc;
             }
+            selectedTransferItems = {};
+            const searchInput = document.getElementById('transfer-dropdown-search');
+            if (searchInput) searchInput.value = '';
+            renderTransferMultiSelectUI();
+        }
 
-            const prevVal = selectEl.value;
-            selectEl.innerHTML = getSaleDropdownOptionsForLocation(fromLoc);
-            if (prevVal && Array.from(selectEl.options).some(opt => String(opt.value) === String(prevVal))) {
-                selectEl.value = prevVal;
+        function toggleTransferProductSelection(itemId, isChecked) {
+            const idKey = String(itemId);
+            if (isChecked) {
+                const item = app.inventory.find(i => String(i.id) === idKey);
+                if (!item || (parseInt(item.qty) || 0) <= 0) return;
+                if (!selectedTransferItems[idKey]) {
+                    selectedTransferItems[idKey] = 1;
+                }
+            } else {
+                delete selectedTransferItems[idKey];
+            }
+            renderTransferMultiSelectUI();
+        }
+
+        function selectAllTransferProducts() {
+            const items = getTransferSourceItems();
+            items.forEach(item => {
+                const idKey = String(item.id);
+                if (!selectedTransferItems[idKey]) {
+                    selectedTransferItems[idKey] = 1;
+                }
+            });
+            renderTransferMultiSelectUI();
+        }
+
+        function clearAllTransferProducts() {
+            selectedTransferItems = {};
+            renderTransferMultiSelectUI();
+        }
+
+        function updateSelectedTransferQty(itemId, rawVal) {
+            const idKey = String(itemId);
+            const item = app.inventory.find(i => String(i.id) === idKey);
+            if (!item) return;
+            const maxQty = parseInt(item.qty) || 0;
+            let val = parseInt(rawVal);
+            if (isNaN(val) || val < 1) val = 1;
+            if (val > maxQty) val = maxQty;
+            selectedTransferItems[idKey] = val;
+        }
+
+        function setTransferItemAllQty(itemId) {
+            const idKey = String(itemId);
+            const item = app.inventory.find(i => String(i.id) === idKey);
+            if (!item) return;
+            selectedTransferItems[idKey] = Math.max(1, parseInt(item.qty) || 1);
+            renderTransferSelectedRows();
+        }
+
+        function renderTransferChecklist() {
+            const listEl = document.getElementById('transfer-checklist-container');
+            if (!listEl) return;
+
+            const fromEl = document.getElementById('transfer-from-loc');
+            const fromLoc = normalizeLocation(fromEl ? fromEl.value : 'Goro');
+            const searchEl = document.getElementById('transfer-dropdown-search');
+            const term = searchEl ? searchEl.value.trim().toLowerCase() : '';
+
+            const availableItems = getTransferSourceItems();
+            const filteredItems = availableItems.filter(i => {
+                if (!term) return true;
+                const fullText = `${i.type || ''} ${i.dimensions || ''} ${i.thickness || ''} ${i.length || ''}`.toLowerCase();
+                return fullText.includes(term);
+            });
+
+            if (availableItems.length === 0) {
+                listEl.innerHTML = `<div style="padding:16px; text-align:center; color:var(--text-muted);">No stock available in ${fromLoc}.</div>`;
+                return;
+            }
+            if (filteredItems.length === 0) {
+                listEl.innerHTML = `<div style="padding:16px; text-align:center; color:var(--text-muted);">No matching products in ${fromLoc}.</div>`;
+                return;
+            }
+
+            listEl.innerHTML = filteredItems.map(i => {
+                const idKey = String(i.id);
+                const checked = Object.prototype.hasOwnProperty.call(selectedTransferItems, idKey);
+                const safeId = idKey.replace(/'/g, "\\'");
+                return `
+                    <label class="multiselect-option">
+                        <span class="multiselect-option-left">
+                            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleTransferProductSelection('${safeId}', this.checked)">
+                            <span><b>${i.type} ${i.dimensions}</b> (${i.thickness || '-'})</span>
+                        </span>
+                        <span class="badge">${i.qty} in stock</span>
+                    </label>`;
+            }).join('');
+        }
+
+        function renderTransferSelectedRows() {
+            const wrapperEl = document.getElementById('transfer-selected-container');
+            const containerEl = document.getElementById('transfer-selected-items');
+            if (!wrapperEl || !containerEl) return;
+
+            const fromEl = document.getElementById('transfer-from-loc');
+            const fromLoc = normalizeLocation(fromEl ? fromEl.value : 'Goro');
+
+            // Prune any selected IDs no longer available in source location
+            Object.keys(selectedTransferItems).forEach(idKey => {
+                const item = app.inventory.find(i => String(i.id) === idKey && normalizeLocation(i.location) === fromLoc && (parseInt(i.qty) || 0) > 0);
+                if (!item) {
+                    delete selectedTransferItems[idKey];
+                } else if (selectedTransferItems[idKey] > item.qty) {
+                    selectedTransferItems[idKey] = item.qty;
+                }
+            });
+
+            const selectedIds = Object.keys(selectedTransferItems);
+            if (selectedIds.length === 0) {
+                wrapperEl.style.display = 'none';
+                containerEl.innerHTML = '';
+                return;
+            }
+
+            wrapperEl.style.display = 'block';
+            containerEl.innerHTML = selectedIds.map(idKey => {
+                const item = app.inventory.find(i => String(i.id) === idKey);
+                if (!item) return '';
+                const maxQty = parseInt(item.qty) || 1;
+                const currentQty = Math.min(Math.max(1, parseInt(selectedTransferItems[idKey]) || 1), maxQty);
+                selectedTransferItems[idKey] = currentQty;
+                const safeId = idKey.replace(/'/g, "\\'");
+
+                return `
+                    <div class="transfer-selected-row">
+                        <div>
+                            <div style="font-weight:700; color:var(--primary);">${item.type} ${item.dimensions} (${item.thickness || '-'})</div>
+                            <div style="font-size:0.82rem; color:var(--text-muted);">Available in ${fromLoc}: <b>${maxQty}</b></div>
+                        </div>
+                        <div class="transfer-qty-controls">
+                            <input type="number" class="form-control" min="1" max="${maxQty}" value="${currentQty}" required onchange="updateSelectedTransferQty('${safeId}', this.value)" oninput="updateSelectedTransferQty('${safeId}', this.value)">
+                            <button type="button" class="btn btn-outline btn-sm" onclick="setTransferItemAllQty('${safeId}')">All (${maxQty})</button>
+                            <button type="button" class="btn btn-danger btn-sm" title="Remove item" onclick="toggleTransferProductSelection('${safeId}', false)">×</button>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
+        function renderTransferMultiSelectUI() {
+            const fromEl = document.getElementById('transfer-from-loc');
+            const labelEl = document.getElementById('transfer-multiselect-label');
+            const fromLoc = normalizeLocation(fromEl ? fromEl.value : 'Goro');
+
+            renderTransferSelectedRows();
+            renderTransferChecklist();
+
+            const count = Object.keys(selectedTransferItems).length;
+            if (labelEl) {
+                if (count === 0) {
+                    labelEl.textContent = `-- Select products from ${fromLoc} --`;
+                    labelEl.style.color = 'var(--text-muted)';
+                } else {
+                    labelEl.textContent = count === 1 ? `1 product selected from ${fromLoc}` : `${count} products selected from ${fromLoc}`;
+                    labelEl.style.color = 'var(--primary)';
+                }
             }
         }
 
@@ -944,7 +1245,7 @@
             }
 
             if (id === 'transfers') {
-                updateTransferProductOptions();
+                renderTransferMultiSelectUI();
             }
             
             window.scrollTo(0,0);
@@ -1921,66 +2222,84 @@
             }
         });
 
-        // --- STOCK TRANSFER SUBMIT ---
+        // --- BATCH MULTI-SELECT STOCK TRANSFER SUBMIT ---
         document.getElementById('transfer-form').addEventListener('submit', e => {
             e.preventDefault();
             const date = document.getElementById('transfer-date').value;
             const fromLoc = normalizeLocation(document.getElementById('transfer-from-loc').value);
             const toLoc = normalizeLocation(document.getElementById('transfer-to-loc').value);
-            const sourceItemId = document.getElementById('transfer-item-select').value;
-            const qty = parseInt(document.getElementById('transfer-qty').value);
             const note = document.getElementById('transfer-note').value.trim();
 
             if (fromLoc === toLoc) {
                 alert("Source and Destination locations must be different.");
                 return;
             }
-            if (!sourceItemId || isNaN(qty) || qty < 1) {
-                alert("Please select a valid product and transfer quantity.");
+
+            const selectedIds = Object.keys(selectedTransferItems);
+            if (selectedIds.length === 0) {
+                alert(`Please check at least one product from ${fromLoc} to transfer.`);
                 return;
             }
 
-            const sourceItem = findInventoryItem(sourceItemId, app.inventory.find(i => String(i.id) === String(sourceItemId)), fromLoc);
-            if (!sourceItem) {
-                alert(`Selected product was not found in ${fromLoc}.`);
-                return;
-            }
-            if ((parseInt(sourceItem.qty) || 0) < qty) {
-                alert(`Not enough stock in ${fromLoc} for ${sourceItem.dimensions}! Available: ${sourceItem.qty}`);
-                return;
+            const transferPlan = [];
+            for (const idKey of selectedIds) {
+                const qty = parseInt(selectedTransferItems[idKey]);
+                const sourceItem = findInventoryItem(idKey, app.inventory.find(i => String(i.id) === idKey), fromLoc);
+                if (!sourceItem) {
+                    alert(`One of the selected products was not found in ${fromLoc}.`);
+                    return;
+                }
+                if (isNaN(qty) || qty < 1) {
+                    alert(`Please enter a valid quantity (at least 1) for ${sourceItem.type} ${sourceItem.dimensions}.`);
+                    return;
+                }
+                if ((parseInt(sourceItem.qty) || 0) < qty) {
+                    alert(`Not enough stock in ${fromLoc} for ${sourceItem.type} ${sourceItem.dimensions}! Available: ${sourceItem.qty}`);
+                    return;
+                }
+                transferPlan.push({ sourceItem, qty });
             }
 
-            const destItem = ensureLocationInventoryRecord(sourceItem.id, toLoc);
-            if (!destItem) {
-                alert("Could not prepare destination product record.");
-                return;
-            }
+            const batchId = Date.now().toString();
+            if (!Array.isArray(app.transfers)) app.transfers = [];
 
-            sourceItem.qty -= qty;
-            destItem.qty = (parseInt(destItem.qty) || 0) + qty;
+            transferPlan.forEach((entry, idx) => {
+                const destItem = ensureLocationInventoryRecord(entry.sourceItem.id, toLoc);
+                if (!destItem) return;
+
+                entry.sourceItem.qty -= entry.qty;
+                destItem.qty = (parseInt(destItem.qty) || 0) + entry.qty;
+
+                app.transfers.push({
+                    id: batchId + "_" + idx,
+                    batchId: batchId,
+                    date: date,
+                    fromLocation: fromLoc,
+                    toLocation: toLoc,
+                    itemId: destItem.id,
+                    sourceItemId: entry.sourceItem.id,
+                    itemLabel: getItemName(entry.sourceItem.id),
+                    qty: entry.qty,
+                    note: note
+                });
+            });
 
             openLocationSections.inventory[fromLoc] = true;
             openLocationSections.inventory[toLoc] = true;
             openLocationSections.transfers[toLoc] = true;
 
-            if (!Array.isArray(app.transfers)) app.transfers = [];
-            app.transfers.push({
-                id: Date.now().toString(),
-                date: date,
-                fromLocation: fromLoc,
-                toLocation: toLoc,
-                itemId: destItem.id,
-                sourceItemId: sourceItem.id,
-                itemLabel: getItemName(sourceItem.id),
-                qty: qty,
-                note: note
-            });
-
             saveToCloud();
-            document.getElementById('transfer-qty').value = '';
+            selectedTransferItems = {};
             document.getElementById('transfer-note').value = '';
-            updateTransferProductOptions();
-            alert(`Transferred ${qty} unit(s) from ${fromLoc} to ${toLoc}!`);
+            const searchInput = document.getElementById('transfer-dropdown-search');
+            if (searchInput) searchInput.value = '';
+            const menu = document.getElementById('transfer-multiselect-menu');
+            const trigger = document.getElementById('transfer-multiselect-trigger');
+            if (menu) menu.classList.remove('open');
+            if (trigger) trigger.classList.remove('open');
+
+            renderTransferMultiSelectUI();
+            alert(`Transferred ${transferPlan.length} product(s) from ${fromLoc} to ${toLoc}!`);
         });
 
         function deleteTransfer(transferId) {
@@ -2112,7 +2431,7 @@
             document.querySelectorAll('.purch-item-row').forEach(row => {
                 updatePurchaseRowProductOptions(row);
             });
-            updateTransferProductOptions();
+            renderTransferMultiSelectUI();
             
             // ADMIN REPORT (With Money & Profit)
             let totalVal = 0;
