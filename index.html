@@ -251,6 +251,7 @@
             <button class="nav-btn active" onclick="switchTab('inventory')">📦 Stock</button>
             <button class="nav-btn" onclick="switchTab('sales')">💰 Sell</button>
             <button class="nav-btn" onclick="switchTab('purchases')">📥 Buy</button>
+            <button class="nav-btn" onclick="switchTab('transfers')">🔄 Transfer</button>
             <button class="nav-btn" onclick="switchTab('worker-reports')">📋 Report (Worker)</button>
 
             <button class="nav-btn" id="btn-admin-login" onclick="unlockAdmin()">🔐 Admin Login</button>
@@ -450,6 +451,49 @@
             <div id="purchase-history-container"></div>
         </section>
 
+        <section id="transfers" class="section">
+            <h1>Stock Transfer</h1>
+            <div class="panel" id="transfers-panel">
+                <h3 style="margin-bottom:15px;">Move Stock Between Branches</h3>
+                <form id="transfer-form">
+                    <div class="form-row">
+                        <div class="form-group"><label>Date</label><input type="date" id="transfer-date" class="form-control" required></div>
+                        <div class="form-group"><label>Notes / Reference (Opt)</label><input type="text" id="transfer-note" class="form-control" placeholder="e.g. Truck #1, Restocking Store"></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>From (Source Location)</label>
+                            <select id="transfer-from-loc" class="form-control" required onchange="updateTransferProductOptions()">
+                                <option value="Goro">Goro</option>
+                                <option value="Cambridge">Cambridge</option>
+                                <option value="Store">Store</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>To (Destination Location)</label>
+                            <select id="transfer-to-loc" class="form-control" required>
+                                <option value="Cambridge">Cambridge</option>
+                                <option value="Store">Store</option>
+                                <option value="Goro">Goro</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label>Product (Available in Source)</label><select id="transfer-item-select" class="form-control" required></select></div>
+                        <div class="form-group"><label>Qty to Transfer</label><input type="number" id="transfer-qty" class="form-control" required min="1" placeholder="0"></div>
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="width:100%;">🔄 Transfer Stock</button>
+                </form>
+            </div>
+            <div class="flex-between">
+                <h2>Transfer History</h2>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <input type="text" id="searchTransfers" class="form-control" placeholder="Search Product or Notes..." style="width:240px;" onkeyup="renderTransferHistory()">
+                </div>
+            </div>
+            <div id="transfer-history-container"></div>
+        </section>
+
         <section id="loans" class="section">
             <h1>Loan Management</h1>
             <div class="panel">
@@ -562,7 +606,8 @@
         const openLocationSections = {
             inventory: { Goro: false, Cambridge: false, Store: false },
             sales: { Goro: false, Cambridge: false, Store: false },
-            purchases: { Goro: false, Cambridge: false, Store: false }
+            purchases: { Goro: false, Cambridge: false, Store: false },
+            transfers: { Goro: false, Cambridge: false, Store: false }
         };
 
         function normalizeLocation(loc) {
@@ -680,6 +725,25 @@
             }
         }
 
+        function updateTransferProductOptions() {
+            const fromEl = document.getElementById('transfer-from-loc');
+            const toEl = document.getElementById('transfer-to-loc');
+            const selectEl = document.getElementById('transfer-item-select');
+            if (!fromEl || !selectEl) return;
+
+            const fromLoc = normalizeLocation(fromEl.value);
+            if (toEl && normalizeLocation(toEl.value) === fromLoc) {
+                const altLoc = VALID_LOCATIONS.find(l => l !== fromLoc);
+                if (altLoc) toEl.value = altLoc;
+            }
+
+            const prevVal = selectEl.value;
+            selectEl.innerHTML = getSaleDropdownOptionsForLocation(fromLoc);
+            if (prevVal && Array.from(selectEl.options).some(opt => String(opt.value) === String(prevVal))) {
+                selectEl.value = prevVal;
+            }
+        }
+
         function findInventoryItem(itemId, fallbackSpecs, location) {
             const targetLoc = normalizeLocation(location);
             const byId = itemId ? app.inventory.find(i => String(i.id) === String(itemId)) : null;
@@ -732,7 +796,7 @@
         };
         firebase.initializeApp(firebaseConfig);
         const db = firebase.firestore();
-        let app = { inventory: [], sales: [], purchases: [], loans: [] };
+        let app = { inventory: [], sales: [], purchases: [], loans: [], transfers: [] };
         const LOW_STOCK_THRESHOLD = 20;
 
         db.collection('birhan_data').doc('main').onSnapshot((doc) => {
@@ -745,6 +809,7 @@
                 if(!app.sales) app.sales = [];
                 if(!app.purchases) app.purchases = [];
                 if(!app.loans) app.loans = [];
+                if(!app.transfers) app.transfers = [];
                 const didMigrate = migrateInventoryLocationsToGoro();
                 if (didMigrate) {
                     db.collection('birhan_data').doc('main').set(app);
@@ -752,7 +817,7 @@
                 refresh();
             } else { 
                 // CRITICAL FIX: DO NOT auto-save here! This caused the wipe.
-                app = { inventory: [], sales: [], purchases: [], loans: [] };
+                app = { inventory: [], sales: [], purchases: [], loans: [], transfers: [] };
                 refresh(); 
             }
         }, (error) => { 
@@ -773,6 +838,7 @@
             const today = new Date().toISOString().split('T')[0]; 
             document.getElementById('sale-date').value = today; 
             document.getElementById('purch-date').value = today; 
+            document.getElementById('transfer-date').value = today;
             document.getElementById('loan-date').value = today; 
             document.getElementById('filter-sales-date').value = today;
             document.getElementById('filter-purch-date').value = today;
@@ -875,6 +941,10 @@
                     const pinInput = document.getElementById('sales-passcode-input');
                     if (pinInput) setTimeout(() => pinInput.focus(), 50);
                 }
+            }
+
+            if (id === 'transfers') {
+                updateTransferProductOptions();
             }
             
             window.scrollTo(0,0);
@@ -1440,6 +1510,92 @@
             document.getElementById('purchase-history-container').innerHTML = html;
         }
 
+        function renderTransferHistory() {
+            const container = document.getElementById('transfer-history-container');
+            if (!container) return;
+
+            const searchEl = document.getElementById('searchTransfers');
+            const search = searchEl ? searchEl.value.trim().toLowerCase() : '';
+            const isSearching = search.length > 0;
+
+            const filtered = (app.transfers || []).filter(t =>
+                !isSearching ||
+                getItemName(t.itemId).toLowerCase().includes(search) ||
+                (t.itemLabel || '').toLowerCase().includes(search) ||
+                (t.note || '').toLowerCase().includes(search) ||
+                normalizeLocation(t.fromLocation).toLowerCase().includes(search) ||
+                normalizeLocation(t.toLocation).toLowerCase().includes(search)
+            );
+
+            const html = VALID_LOCATIONS.map(loc => {
+                const locTransfers = filtered.filter(t => normalizeLocation(t.toLocation) === loc);
+                const isOpen = isSearching ? locTransfers.length > 0 : Boolean(openLocationSections.transfers[loc]);
+                const badgeClass = isSearching && locTransfers.length > 0 ? 'badge badge-accent' : 'badge';
+                const cardClass = isSearching && locTransfers.length > 0 ? 'panel location-accordion has-matches' : 'panel location-accordion';
+                const countLabel = locTransfers.length === 1 ? '1 transfer' : `${locTransfers.length} transfers`;
+
+                const groups = {};
+                locTransfers.forEach(t => {
+                    if (!groups[t.date]) groups[t.date] = [];
+                    groups[t.date].push(t);
+                });
+                const dates = Object.keys(groups).sort().reverse();
+
+                const innerHtml = dates.length > 0
+                    ? dates.map(date => {
+                        const prettyDate = formatDisplayDate(date);
+                        return `
+                        <div class="nested-date-card">
+                            <div class="nested-date-header" onclick="this.nextElementSibling.classList.toggle('open')">
+                                <div><b>📅 ${prettyDate}</b> <span style="font-size:0.82rem; color:var(--text-muted);">(${date})</span></div>
+                                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                    <span style="font-size:0.9rem;">${groups[date].length} Transfers ▼</span>
+                                    <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); printLocationTransfersByDate('${date}', '${loc}')">🖨️ Print</button>
+                                    <button type="button" class="btn btn-danger btn-sm" onclick="event.stopPropagation(); deleteTransfersByDate('${date}', '${loc}')">🗑️ Delete Date</button>
+                                </div>
+                            </div>
+                            <div class="group-details open">
+                                <div class="table-container" style="border:none; border-radius:0; box-shadow:none;">
+                                    <table>
+                                        <thead><tr><th>From</th><th>To</th><th>Product</th><th>Qty</th><th>Notes</th><th></th></tr></thead>
+                                        <tbody>
+                                            ${groups[date].map(t => {
+                                                const label = getItemName(t.itemId) !== 'Unknown' ? getItemName(t.itemId) : (t.itemLabel || 'Unknown');
+                                                return `<tr>
+                                                    <td><span class="badge">${normalizeLocation(t.fromLocation)}</span></td>
+                                                    <td><span class="badge badge-accent">${normalizeLocation(t.toLocation)}</span></td>
+                                                    <td><b>${label}</b></td>
+                                                    <td style="font-weight:bold;">${t.qty}</td>
+                                                    <td>${t.note || '-'}</td>
+                                                    <td><button class="btn btn-danger btn-sm" onclick="deleteTransfer('${t.id}')">Delete</button></td>
+                                                </tr>`;
+                                            }).join('')}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>`;
+                    }).join('')
+                    : `<div style="padding:22px; text-align:center; color:var(--text-muted);">${isSearching ? `No matching transfers into ${loc}.` : `No stock transfers into ${loc} yet.`}</div>`;
+
+                return `
+                    <div class="${cardClass}" style="padding:0; overflow:hidden; margin-bottom:20px;">
+                        <div class="group-header" onclick="toggleLocationAccordion('transfers', '${loc}')">
+                            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <span style="font-weight:700; font-size:1.05rem; color:var(--primary);">📍 Into ${loc}</span>
+                                <span class="${badgeClass}">${countLabel}</span>
+                            </div>
+                            <div style="font-size:0.88rem; font-weight:600; color:var(--text-muted);">${isOpen ? 'Hide ▲' : 'Show ▼'}</div>
+                        </div>
+                        <div id="transfers-loc-details-${loc}" class="group-details${isOpen ? ' open' : ''}">
+                            ${innerHtml}
+                        </div>
+                    </div>`;
+            }).join('');
+
+            container.innerHTML = html;
+        }
+
         function duplicateItem(id) {
             const item = app.inventory.find(i => i.id == id);
             if(!item) return;
@@ -1765,6 +1921,161 @@
             }
         });
 
+        // --- STOCK TRANSFER SUBMIT ---
+        document.getElementById('transfer-form').addEventListener('submit', e => {
+            e.preventDefault();
+            const date = document.getElementById('transfer-date').value;
+            const fromLoc = normalizeLocation(document.getElementById('transfer-from-loc').value);
+            const toLoc = normalizeLocation(document.getElementById('transfer-to-loc').value);
+            const sourceItemId = document.getElementById('transfer-item-select').value;
+            const qty = parseInt(document.getElementById('transfer-qty').value);
+            const note = document.getElementById('transfer-note').value.trim();
+
+            if (fromLoc === toLoc) {
+                alert("Source and Destination locations must be different.");
+                return;
+            }
+            if (!sourceItemId || isNaN(qty) || qty < 1) {
+                alert("Please select a valid product and transfer quantity.");
+                return;
+            }
+
+            const sourceItem = findInventoryItem(sourceItemId, app.inventory.find(i => String(i.id) === String(sourceItemId)), fromLoc);
+            if (!sourceItem) {
+                alert(`Selected product was not found in ${fromLoc}.`);
+                return;
+            }
+            if ((parseInt(sourceItem.qty) || 0) < qty) {
+                alert(`Not enough stock in ${fromLoc} for ${sourceItem.dimensions}! Available: ${sourceItem.qty}`);
+                return;
+            }
+
+            const destItem = ensureLocationInventoryRecord(sourceItem.id, toLoc);
+            if (!destItem) {
+                alert("Could not prepare destination product record.");
+                return;
+            }
+
+            sourceItem.qty -= qty;
+            destItem.qty = (parseInt(destItem.qty) || 0) + qty;
+
+            openLocationSections.inventory[fromLoc] = true;
+            openLocationSections.inventory[toLoc] = true;
+            openLocationSections.transfers[toLoc] = true;
+
+            if (!Array.isArray(app.transfers)) app.transfers = [];
+            app.transfers.push({
+                id: Date.now().toString(),
+                date: date,
+                fromLocation: fromLoc,
+                toLocation: toLoc,
+                itemId: destItem.id,
+                sourceItemId: sourceItem.id,
+                itemLabel: getItemName(sourceItem.id),
+                qty: qty,
+                note: note
+            });
+
+            saveToCloud();
+            document.getElementById('transfer-qty').value = '';
+            document.getElementById('transfer-note').value = '';
+            updateTransferProductOptions();
+            alert(`Transferred ${qty} unit(s) from ${fromLoc} to ${toLoc}!`);
+        });
+
+        function deleteTransfer(transferId) {
+            if (!confirm("Delete this transfer record and return stock back to the source location?")) return;
+            const tr = (app.transfers || []).find(t => t.id === transferId);
+            if (!tr) return;
+
+            const fromLoc = normalizeLocation(tr.fromLocation);
+            const toLoc = normalizeLocation(tr.toLocation);
+            const qty = parseInt(tr.qty) || 0;
+
+            const destItem = findInventoryItem(tr.itemId, app.inventory.find(i => i.id == tr.itemId), toLoc);
+            const sourceItem = ensureLocationInventoryRecord(tr.sourceItemId || tr.itemId, fromLoc);
+
+            if (destItem) {
+                destItem.qty = Math.max(0, (parseInt(destItem.qty) || 0) - qty);
+            }
+            if (sourceItem) {
+                sourceItem.qty = (parseInt(sourceItem.qty) || 0) + qty;
+            }
+
+            app.transfers = app.transfers.filter(t => t.id !== transferId);
+            saveToCloud();
+        }
+
+        function deleteTransfersByDate(date, toLocation) {
+            const targetLoc = toLocation ? normalizeLocation(toLocation) : null;
+            const matches = (app.transfers || []).filter(t => {
+                if (t.date !== date) return false;
+                if (!targetLoc) return true;
+                return normalizeLocation(t.toLocation) === targetLoc;
+            });
+            if (matches.length === 0) return;
+            const scopeLabel = targetLoc ? ` into ${targetLoc}` : '';
+            if (confirm(`Delete all ${matches.length} transfer log(s) for ${date}${scopeLabel}? Current branch stock quantities will NOT be changed.`)) {
+                const matchIds = new Set(matches.map(t => t.id));
+                app.transfers = app.transfers.filter(t => !matchIds.has(t.id));
+                saveToCloud();
+            }
+        }
+
+        function printLocationTransfersByDate(date, toLocation) {
+            const targetLoc = normalizeLocation(toLocation);
+            const entries = (app.transfers || []).filter(t => t.date === date && normalizeLocation(t.toLocation) === targetLoc);
+            if (entries.length === 0) {
+                alert(`No stock transfers into ${targetLoc} on ${formatDisplayDate(date)}.`);
+                return;
+            }
+
+            const totalUnits = entries.reduce((sum, t) => sum + (parseInt(t.qty) || 0), 0);
+            const prettyDate = formatDisplayDate(date);
+
+            const rows = entries.map(t => {
+                const label = getItemName(t.itemId) !== 'Unknown' ? getItemName(t.itemId) : (t.itemLabel || 'Unknown');
+                return `<tr>
+                    <td>${normalizeLocation(t.fromLocation)}</td>
+                    <td>${targetLoc}</td>
+                    <td>${label}</td>
+                    <td>${t.qty}</td>
+                    <td>${t.note || '-'}</td>
+                </tr>`;
+            }).join('');
+
+            const html = `
+                <div class="report-box">
+                    <div class="report-header">
+                        <h2>ADDIS STEEL SUPPLIER</h2>
+                        <h3>Stock Transfer Report — Into ${targetLoc}</h3>
+                        <p><b>${targetLoc} — ${prettyDate}</b> (${date}) | Total Transfers: ${entries.length}</p>
+                    </div>
+                    <table class="report-table">
+                        <thead>
+                            <tr>
+                                <th>From Branch</th>
+                                <th>To Branch</th>
+                                <th>Product</th>
+                                <th>Qty</th>
+                                <th>Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="3" style="text-align:right; font-weight:bold;">TOTAL UNITS TRANSFERRED:</td>
+                                <td style="font-weight:bold;">${totalUnits}</td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>`;
+
+            document.getElementById('print-area').innerHTML = html;
+            window.print();
+        }
+
         document.getElementById('loan-form').addEventListener('submit', e => {
             e.preventDefault();
             const loan = {
@@ -1791,7 +2102,7 @@
         }
 
         function refresh() {
-            renderDashboard(); renderInventory(); renderSalesHistory(); renderPurchaseHistory();
+            renderDashboard(); renderInventory(); renderSalesHistory(); renderPurchaseHistory(); renderTransferHistory();
             
             window.dropdownOpts = `<option value="">-- Select --</option>` + app.inventory.map(i => `<option value="${i.id}">${i.type} ${i.dimensions} (${i.thickness}) — ${normalizeLocation(i.location)} (${i.qty})</option>`).join('');
             
@@ -1801,6 +2112,7 @@
             document.querySelectorAll('.purch-item-row').forEach(row => {
                 updatePurchaseRowProductOptions(row);
             });
+            updateTransferProductOptions();
             
             // ADMIN REPORT (With Money & Profit)
             let totalVal = 0;
@@ -2069,7 +2381,7 @@
             document.getElementById('item-loc').value = 'Goro';
             document.getElementById('cancel-btn').style.display = 'none';
         }
-        function wipeData() { if(confirm("Delete ALL data?")) { app = { inventory: [], sales: [], purchases: [], loans: [] }; saveToCloud(); } }
+        function wipeData() { if(confirm("Delete ALL data?")) { app = { inventory: [], sales: [], purchases: [], loans: [], transfers: [] }; saveToCloud(); } }
         function exportCSV() { let csv = "Type,Dim,Thick,Len,Location,Price,Qty,Total\n" + app.inventory.map(i => `${i.type},${i.dimensions},${i.thickness},${i.length},${normalizeLocation(i.location)},${i.price},${i.qty},${i.price*i.qty}`).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = 'Stock.csv'; a.click(); }
 
         // --- BACKUP & RESTORE FUNCTIONS ---
@@ -2099,6 +2411,7 @@
                             if(!app.sales) app.sales = [];
                             if(!app.purchases) app.purchases = [];
                             if(!app.loans) app.loans = [];
+                            if(!app.transfers) app.transfers = [];
                             migrateInventoryLocationsToGoro();
                             
                             saveToCloud();
