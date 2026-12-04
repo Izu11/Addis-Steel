@@ -627,39 +627,18 @@
         <section id="worker-reports" class="section">
             <div class="flex-between">
                 <h1>Stock Report (Worker)</h1>
-                <div>
-                    <button class="btn btn-outline" onclick="printWorkerStockReport()">🖨️ Print Report</button> 
-                </div>
             </div>
-            <div class="table-container">
-                <table>
-                    <thead><tr><th>Product</th><th>Location</th><th>Qty</th></tr></thead>
-                    <tbody id="worker-report-table-body"></tbody>
-                </table>
-            </div>
+            <div id="worker-report-container"></div>
         </section>
 
         <section id="reports" class="section">
             <div class="flex-between">
                 <h1>Current Stock Report (Admin)</h1>
                 <div>
-                    <button class="btn btn-outline" onclick="printStockReport()">🖨️ Print Report</button> 
                     <button class="btn btn-success" onclick="exportCSV()">📥 Export CSV</button>
                 </div>
             </div>
-            <div class="table-container">
-                <table>
-                    <thead><tr><th>Product</th><th>Location</th><th>Purch. Price</th><th>Unit Price</th><th>Qty</th><th>Total Value</th><th>Expected Profit</th></tr></thead>
-                    <tbody id="report-table-body"></tbody>
-                    <tfoot>
-                        <tr style="background:#f4f4f5; font-weight:bold;">
-                            <td colspan="5" style="text-align:right;">GRAND TOTAL ASSET VALUE:</td>
-                            <td id="report-total-value" style="color:var(--primary);">ETB 0.00</td>
-                            <td id="report-total-profit" style="color:var(--success);">ETB 0.00</td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </div>
+            <div id="admin-report-container"></div>
         </section>
 
         <section id="settings" class="section">
@@ -718,11 +697,14 @@
         window.dropdownOpts = ""; 
 
         const VALID_LOCATIONS = ["Goro", "Cambridge", "Store"];
+        const REPORT_LOCATIONS_ORDER = ["Cambridge", "Goro", "Store"];
         const openLocationSections = {
             inventory: { Goro: false, Cambridge: false, Store: false },
             sales: { Goro: false, Cambridge: false, Store: false },
             purchases: { Goro: false, Cambridge: false, Store: false },
-            transfers: { Goro: false, Cambridge: false, Store: false }
+            transfers: { Goro: false, Cambridge: false, Store: false },
+            workerReport: { Cambridge: false, Goro: false, Store: false },
+            adminReport: { Cambridge: false, Goro: false, Store: false }
         };
 
         function normalizeLocation(loc) {
@@ -761,6 +743,19 @@
                 }
             });
             return migrated;
+        }
+
+        function getSortedInventoryForLocation(location) {
+            const targetLoc = normalizeLocation(location);
+            return app.inventory
+                .filter(i => normalizeLocation(i.location) === targetLoc)
+                .sort((a, b) => {
+                    const tc = (a.type || "").localeCompare(b.type || "");
+                    if (tc !== 0) return tc;
+                    const dc = (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true });
+                    if (dc !== 0) return dc;
+                    return (a.thickness || "").localeCompare(b.thickness || "", undefined, { numeric: true });
+                });
         }
 
         function getSaleDropdownOptionsForLocation(location) {
@@ -984,7 +979,6 @@
             const fromEl = document.getElementById('transfer-from-loc');
             const fromLoc = normalizeLocation(fromEl ? fromEl.value : 'Goro');
 
-            // Prune any selected IDs no longer available in source location
             Object.keys(selectedTransferItems).forEach(idKey => {
                 const item = app.inventory.find(i => String(i.id) === idKey && normalizeLocation(i.location) === fromLoc && (parseInt(i.qty) || 0) > 0);
                 if (!item) {
@@ -1897,6 +1891,104 @@
             container.innerHTML = html;
         }
 
+        function renderWorkerReport() {
+            const container = document.getElementById('worker-report-container');
+            if (!container) return;
+
+            container.innerHTML = REPORT_LOCATIONS_ORDER.map(loc => {
+                const items = getSortedInventoryForLocation(loc);
+                const isOpen = Boolean(openLocationSections.workerReport[loc]);
+                const countLabel = items.length === 1 ? '1 item' : `${items.length} items`;
+
+                const rowsHtml = items.length > 0
+                    ? items.map(i => `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td style="font-weight:bold;">${i.qty}</td></tr>`).join('')
+                    : `<tr><td colspan="2" style="text-align:center; padding:20px; color:var(--text-muted);">No stock recorded in ${loc}.</td></tr>`;
+
+                return `
+                    <div class="panel location-accordion" style="padding:0; overflow:hidden; margin-bottom:20px;">
+                        <div class="group-header" onclick="toggleLocationAccordion('workerReport', '${loc}')">
+                            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <span style="font-weight:700; font-size:1.05rem; color:var(--primary);">📍 ${loc}</span>
+                                <span class="badge">${countLabel}</span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); printWorkerLocationReport('${loc}')">🖨️ Print</button>
+                                <span style="font-size:0.88rem; font-weight:600; color:var(--text-muted);">${isOpen ? 'Hide ▲' : 'Show ▼'}</span>
+                            </div>
+                        </div>
+                        <div id="workerReport-loc-details-${loc}" class="group-details${isOpen ? ' open' : ''}">
+                            <div class="table-container" style="border:none; border-radius:0; box-shadow:none;">
+                                <table>
+                                    <thead><tr><th>Product</th><th>Qty</th></tr></thead>
+                                    <tbody>${rowsHtml}</tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
+        function renderAdminReport() {
+            const container = document.getElementById('admin-report-container');
+            if (!container) return;
+
+            container.innerHTML = REPORT_LOCATIONS_ORDER.map(loc => {
+                const items = getSortedInventoryForLocation(loc);
+                const isOpen = Boolean(openLocationSections.adminReport[loc]);
+                const countLabel = items.length === 1 ? '1 item' : `${items.length} items`;
+
+                let locTotalVal = 0;
+                let locTotalProfit = 0;
+
+                const rowsHtml = items.length > 0
+                    ? items.map(i => {
+                        const val = (parseFloat(i.price) || 0) * (parseInt(i.qty) || 0);
+                        const profit = ((parseFloat(i.price) || 0) - (parseFloat(i.purchPrice) || 0)) * (parseInt(i.qty) || 0);
+                        locTotalVal += val;
+                        locTotalProfit += profit;
+                        return `<tr>
+                            <td>${i.type} ${i.dimensions} (${i.thickness})</td>
+                            <td>${formatMoney(i.purchPrice || 0)}</td>
+                            <td>${formatMoney(i.price)}</td>
+                            <td>${i.qty}</td>
+                            <td style="font-weight:bold;">${formatMoney(val)}</td>
+                            <td style="color:var(--success); font-weight:bold;">${formatMoney(profit)}</td>
+                        </tr>`;
+                    }).join('')
+                    : `<tr><td colspan="6" style="text-align:center; padding:20px; color:var(--text-muted);">No stock recorded in ${loc}.</td></tr>`;
+
+                return `
+                    <div class="panel location-accordion" style="padding:0; overflow:hidden; margin-bottom:20px;">
+                        <div class="group-header" onclick="toggleLocationAccordion('adminReport', '${loc}')">
+                            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <span style="font-weight:700; font-size:1.05rem; color:var(--primary);">📍 ${loc}</span>
+                                <span class="badge">${countLabel}</span>
+                                <span style="font-size:0.88rem; font-weight:700; color:var(--primary);">${formatMoney(locTotalVal)}</span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); printAdminLocationReport('${loc}')">🖨️ Print</button>
+                                <span style="font-size:0.88rem; font-weight:600; color:var(--text-muted);">${isOpen ? 'Hide ▲' : 'Show ▼'}</span>
+                            </div>
+                        </div>
+                        <div id="adminReport-loc-details-${loc}" class="group-details${isOpen ? ' open' : ''}">
+                            <div class="table-container" style="border:none; border-radius:0; box-shadow:none;">
+                                <table>
+                                    <thead><tr><th>Product</th><th>Purch. Price</th><th>Unit Price</th><th>Qty</th><th>Total Value</th><th>Expected Profit</th></tr></thead>
+                                    <tbody>${rowsHtml}</tbody>
+                                    <tfoot>
+                                        <tr style="background:#f4f4f5; font-weight:bold;">
+                                            <td colspan="4" style="text-align:right;">TOTAL (${loc}):</td>
+                                            <td style="color:var(--primary);">${formatMoney(locTotalVal)}</td>
+                                            <td style="color:var(--success);">${formatMoney(locTotalProfit)}</td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
         function duplicateItem(id) {
             const item = app.inventory.find(i => i.id == id);
             if(!item) return;
@@ -2421,7 +2513,13 @@
         }
 
         function refresh() {
-            renderDashboard(); renderInventory(); renderSalesHistory(); renderPurchaseHistory(); renderTransferHistory();
+            renderDashboard();
+            renderInventory();
+            renderSalesHistory();
+            renderPurchaseHistory();
+            renderTransferHistory();
+            renderWorkerReport();
+            renderAdminReport();
             
             window.dropdownOpts = `<option value="">-- Select --</option>` + app.inventory.map(i => `<option value="${i.id}">${i.type} ${i.dimensions} (${i.thickness}) — ${normalizeLocation(i.location)} (${i.qty})</option>`).join('');
             
@@ -2432,39 +2530,6 @@
                 updatePurchaseRowProductOptions(row);
             });
             renderTransferMultiSelectUI();
-            
-            // ADMIN REPORT (With Money & Profit)
-            let totalVal = 0;
-            let totalProfit = 0;
-            
-            const sortedForReport = [...app.inventory].sort((a,b) => {
-                let tc = (a.type||"").localeCompare(b.type||"");
-                if(tc !== 0) return tc;
-                let dc = (a.dimensions||"").localeCompare(b.dimensions||"", undefined, {numeric:true});
-                if(dc !== 0) return dc;
-                let thc = (a.thickness||"").localeCompare(b.thickness||"", undefined, {numeric:true});
-                if(thc !== 0) return thc;
-                return normalizeLocation(a.location).localeCompare(normalizeLocation(b.location));
-            });
-            
-            document.getElementById('report-table-body').innerHTML = sortedForReport.map(i => {
-                const loc = normalizeLocation(i.location);
-                const val = i.price * i.qty; 
-                const profit = (i.price - (i.purchPrice || 0)) * i.qty; 
-                totalVal += val;
-                totalProfit += profit;
-                
-                return `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td><span class="badge">${loc}</span></td><td>${formatMoney(i.purchPrice || 0)}</td><td>${formatMoney(i.price)}</td><td>${i.qty}</td><td style="font-weight:bold;">${formatMoney(val)}</td><td style="color:var(--success); font-weight:bold;">${formatMoney(profit)}</td></tr>`;
-            }).join('');
-            
-            document.getElementById('report-total-value').innerText = formatMoney(totalVal);
-            document.getElementById('report-total-profit').innerText = formatMoney(totalProfit);
-
-            // WORKER REPORT (No Money)
-            document.getElementById('worker-report-table-body').innerHTML = sortedForReport.map(i => {
-                const loc = normalizeLocation(i.location);
-                return `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td><span class="badge">${loc}</span></td><td style="font-weight:bold;">${i.qty}</td></tr>`;
-            }).join('');
         }
 
         function delItem(id) {
@@ -2877,27 +2942,103 @@
             }).join('')}</tbody></table></div>`;
             document.getElementById('print-area').innerHTML = html; window.print();
         }
+
+        function printWorkerLocationReport(location) {
+            const targetLoc = normalizeLocation(location);
+            const date = new Date().toLocaleDateString();
+            const items = getSortedInventoryForLocation(targetLoc);
+            const totalQty = items.reduce((sum, i) => sum + (parseInt(i.qty) || 0), 0);
+
+            const rows = items.length > 0
+                ? items.map(i => `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td>${i.qty}</td></tr>`).join('')
+                : `<tr><td colspan="2" style="text-align:center;">No stock recorded in ${targetLoc}.</td></tr>`;
+
+            document.getElementById('print-area').innerHTML = `
+                <div class="report-box">
+                    <div class="report-header">
+                        <h2>ADDIS STEEL SUPPLIER</h2>
+                        <h3>Current Stock Report (Worker) — ${targetLoc}</h3>
+                        <p>Location: <b>${targetLoc}</b> | Generated: ${date}</p>
+                    </div>
+                    <table class="report-table">
+                        <thead><tr><th>Product</th><th>Qty</th></tr></thead>
+                        <tbody>${rows}</tbody>
+                        <tfoot>
+                            <tr>
+                                <td style="text-align:right; font-weight:bold;">TOTAL UNITS (${targetLoc}):</td>
+                                <td style="font-weight:bold;">${totalQty}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>`;
+            window.print();
+        }
+
+        function printAdminLocationReport(location) {
+            const targetLoc = normalizeLocation(location);
+            const date = new Date().toLocaleDateString();
+            const items = getSortedInventoryForLocation(targetLoc);
+
+            let totalVal = 0;
+            let totalProfit = 0;
+
+            const rows = items.length > 0
+                ? items.map(i => {
+                    const val = (parseFloat(i.price) || 0) * (parseInt(i.qty) || 0);
+                    const profit = ((parseFloat(i.price) || 0) - (parseFloat(i.purchPrice) || 0)) * (parseInt(i.qty) || 0);
+                    totalVal += val;
+                    totalProfit += profit;
+                    return `<tr>
+                        <td>${i.type} ${i.dimensions} (${i.thickness})</td>
+                        <td>${formatMoney(i.purchPrice || 0)}</td>
+                        <td>${formatMoney(i.price)}</td>
+                        <td>${i.qty}</td>
+                        <td style="text-align:right;">${formatMoney(val)}</td>
+                        <td style="text-align:right; color:green;">${formatMoney(profit)}</td>
+                    </tr>`;
+                }).join('')
+                : `<tr><td colspan="6" style="text-align:center;">No stock recorded in ${targetLoc}.</td></tr>`;
+
+            document.getElementById('print-area').innerHTML = `
+                <div class="report-box">
+                    <div class="report-header">
+                        <h2>ADDIS STEEL SUPPLIER</h2>
+                        <h3>Current Stock Report (Admin) — ${targetLoc}</h3>
+                        <p>Location: <b>${targetLoc}</b> | Generated: ${date}</p>
+                    </div>
+                    <table class="report-table">
+                        <thead><tr><th>Product</th><th>Purch. Price</th><th>Unit Price</th><th>Qty</th><th>Total Value</th><th>Expected Profit</th></tr></thead>
+                        <tbody>${rows}</tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="4" style="text-align:right; font-weight:bold;">TOTAL (${targetLoc}):</td>
+                                <td style="text-align:right; font-weight:bold;">${formatMoney(totalVal)}</td>
+                                <td style="text-align:right; font-weight:bold; color:green;">${formatMoney(totalProfit)}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>`;
+            window.print();
+        }
+
         function printStockReport() {
             const date = new Date().toLocaleDateString();
             let totalVal = 0;
             let totalProfit = 0;
-            const types = [...new Set(app.inventory.map(i => i.type))].sort();
-            let rows = types.map(t => {
-                const items = app.inventory.filter(i => i.type === t).sort((a, b) => {
-                    const dimCmp = (a.dimensions || "").localeCompare(b.dimensions || "", undefined, {numeric: true});
-                    if (dimCmp !== 0) return dimCmp;
-                    const thickCmp = (a.thickness || "").localeCompare(b.thickness || "", undefined, {numeric: true});
-                    if (thickCmp !== 0) return thickCmp;
-                    return normalizeLocation(a.location).localeCompare(normalizeLocation(b.location));
-                });
-                return `<tr class="report-group-row"><td colspan="7">📂 ${t}</td></tr>` + items.map(i => {
-                    const loc = normalizeLocation(i.location);
-                    const val = i.price * i.qty; 
+            const rows = REPORT_LOCATIONS_ORDER.map(loc => {
+                const items = getSortedInventoryForLocation(loc);
+                let locVal = 0;
+                let locProfit = 0;
+                const itemRows = items.map(i => {
+                    const val = i.price * i.qty;
                     const profit = (i.price - (i.purchPrice || 0)) * i.qty;
+                    locVal += val;
+                    locProfit += profit;
                     totalVal += val;
                     totalProfit += profit;
-                    return `<tr><td>${i.dimensions} (${i.thickness})</td><td>${loc}</td><td>${formatMoney(i.purchPrice || 0)}</td><td>${formatMoney(i.price)}</td><td>${i.qty}</td><td style="text-align:right;">${formatMoney(val)}</td><td style="text-align:right; color:green;">${formatMoney(profit)}</td></tr>`;
+                    return `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td>${loc}</td><td>${formatMoney(i.purchPrice || 0)}</td><td>${formatMoney(i.price)}</td><td>${i.qty}</td><td style="text-align:right;">${formatMoney(val)}</td><td style="text-align:right; color:green;">${formatMoney(profit)}</td></tr>`;
                 }).join('');
+                return `<tr class="report-group-row"><td colspan="7">📍 ${loc} (Value: ${formatMoney(locVal)} | Profit: ${formatMoney(locProfit)})</td></tr>` + itemRows;
             }).join('');
             document.getElementById('print-area').innerHTML = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Current Stock Report</h3><p>Generated: ${date}</p></div><table class="report-table"><thead><tr><th>Product</th><th>Location</th><th>Purch. Price</th><th>Unit Price</th><th>Qty</th><th>Total Value</th><th>Expected Profit</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="5" style="text-align:right; font-weight:bold;">GRAND TOTAL:</td><td style="text-align:right; font-weight:bold;">${formatMoney(totalVal)}</td><td style="text-align:right; font-weight:bold; color:green;">${formatMoney(totalProfit)}</td></tr></tfoot></table></div>`;
             window.print();
@@ -2905,19 +3046,10 @@
 
         function printWorkerStockReport() {
             const date = new Date().toLocaleDateString();
-            const types = [...new Set(app.inventory.map(i => i.type))].sort();
-            let rows = types.map(t => {
-                const items = app.inventory.filter(i => i.type === t).sort((a, b) => {
-                    const dimCmp = (a.dimensions || "").localeCompare(b.dimensions || "", undefined, {numeric: true});
-                    if (dimCmp !== 0) return dimCmp;
-                    const thickCmp = (a.thickness || "").localeCompare(b.thickness || "", undefined, {numeric: true});
-                    if (thickCmp !== 0) return thickCmp;
-                    return normalizeLocation(a.location).localeCompare(normalizeLocation(b.location));
-                });
-                return `<tr class="report-group-row"><td colspan="3">📂 ${t}</td></tr>` + items.map(i => {
-                    const loc = normalizeLocation(i.location);
-                    return `<tr><td>${i.dimensions} (${i.thickness})</td><td>${loc}</td><td>${i.qty}</td></tr>`;
-                }).join('');
+            const rows = REPORT_LOCATIONS_ORDER.map(loc => {
+                const items = getSortedInventoryForLocation(loc);
+                const itemRows = items.map(i => `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td>${loc}</td><td>${i.qty}</td></tr>`).join('');
+                return `<tr class="report-group-row"><td colspan="3">📍 ${loc}</td></tr>` + itemRows;
             }).join('');
             document.getElementById('print-area').innerHTML = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Current Stock Report (Worker)</h3><p>Generated: ${date}</p></div><table class="report-table"><thead><tr><th>Product</th><th>Location</th><th>Qty</th></tr></thead><tbody>${rows}</tbody></table></div>`;
             window.print();
@@ -2925,6 +3057,7 @@
 
         setDates();
         syncSalesLockUI();
+        refresh();
     </script>
 </body>
 </html>
