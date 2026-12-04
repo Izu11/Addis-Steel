@@ -195,6 +195,9 @@
         .group-header:hover { background: #f4f4f5; }
         .group-details { display: none; background: #ffffff; border-bottom: 1px solid var(--border); }
         .group-details.open { display: block; }
+        .nested-date-card { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin: 14px; background: #ffffff; }
+        .nested-date-header { background: #f9fafb; padding: 12px 18px; cursor: pointer; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .nested-date-header:hover { background: #f3f4f6; }
         .location-accordion { border-left: 4px solid var(--primary); transition: border-color 0.2s; }
         .location-accordion.has-matches { border-left-color: var(--accent); }
         .flex-between { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; gap: 12px; flex-wrap: wrap; }
@@ -385,8 +388,8 @@
                         
                         <div id="sales-items-container">
                             <div class="form-row sale-item-row">
-                                <div class="form-group"><label>Product</label><select class="form-control sale-item-select" required></select></div>
-                                <div class="form-group"><label>Source Location</label><select class="form-control sale-item-loc" required><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                                <div class="form-group"><label>Source Location</label><select class="form-control sale-item-loc" required onchange="updateSaleRowProductOptions(this.closest('.sale-item-row'))"><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                                <div class="form-group"><label>Product (Available in Location)</label><select class="form-control sale-item-select" required></select></div>
                                 <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1"></div>
                                 <div class="form-group"><label>Custom Unit Price (Opt)</label><input type="number" step="0.01" class="form-control sale-item-price" placeholder="Leave blank to use default"></div>
                             </div>
@@ -423,8 +426,8 @@
                     
                     <div id="purchases-items-container">
                         <div class="form-row purch-item-row">
+                            <div class="form-group"><label>Destination Location</label><select class="form-control purch-item-loc" required onchange="updatePurchaseRowProductOptions(this.closest('.purch-item-row'))"><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
                             <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required></select></div>
-                            <div class="form-group"><label>Destination Location</label><select class="form-control purch-item-loc" required><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
                             <div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1"></div>
                             <div class="form-group"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div>
                         </div>
@@ -556,7 +559,11 @@
         window.dropdownOpts = ""; 
 
         const VALID_LOCATIONS = ["Goro", "Cambridge", "Store"];
-        const openLocationSections = { Goro: false, Cambridge: false, Store: false };
+        const openLocationSections = {
+            inventory: { Goro: false, Cambridge: false, Store: false },
+            sales: { Goro: false, Cambridge: false, Store: false },
+            purchases: { Goro: false, Cambridge: false, Store: false }
+        };
 
         function normalizeLocation(loc) {
             if (!loc) return "Goro";
@@ -582,6 +589,84 @@
                 }
             });
             return migrated;
+        }
+
+        function getSaleDropdownOptionsForLocation(location) {
+            const targetLoc = normalizeLocation(location);
+            const itemsInLoc = app.inventory
+                .filter(i => normalizeLocation(i.location) === targetLoc && (parseInt(i.qty) || 0) > 0)
+                .sort((a, b) => (a.type || "").localeCompare(b.type || "") || (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true }));
+
+            if (itemsInLoc.length === 0) {
+                return `<option value="">-- No stock available in ${targetLoc} --</option>`;
+            }
+            return `<option value="">-- Select Product (${targetLoc}) --</option>` +
+                itemsInLoc.map(i => `<option value="${i.id}">${i.type} ${i.dimensions} (${i.thickness}) — ${i.qty} in stock</option>`).join('');
+        }
+
+        function getPurchaseDropdownOptionsForLocation(location) {
+            const targetLoc = normalizeLocation(location);
+            const seenSpecs = new Set();
+            const mergedList = [];
+
+            // Prefer items already tracked in targetLoc first so their IDs & local stock show directly
+            const sortedInv = [...app.inventory].sort((a, b) => {
+                const aMatch = normalizeLocation(a.location) === targetLoc ? 0 : 1;
+                const bMatch = normalizeLocation(b.location) === targetLoc ? 0 : 1;
+                if (aMatch !== bMatch) return aMatch - bMatch;
+                return (a.type || "").localeCompare(b.type || "") || (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true });
+            });
+
+            sortedInv.forEach(i => {
+                const specKey = [
+                    (i.type || "").trim().toLowerCase(),
+                    (i.dimensions || "").trim().toLowerCase(),
+                    (i.thickness || "-").trim().toLowerCase(),
+                    (i.length || "-").trim().toLowerCase()
+                ].join("|");
+                if (seenSpecs.has(specKey)) return;
+                seenSpecs.add(specKey);
+
+                const isInLoc = normalizeLocation(i.location) === targetLoc;
+                const stockNote = isInLoc ? `${i.qty} in ${targetLoc}` : `0 in ${targetLoc}`;
+                mergedList.push(`<option value="${i.id}">${i.type} ${i.dimensions} (${i.thickness}) — ${stockNote}</option>`);
+            });
+
+            return `<option value="">-- Select Product --</option>` + mergedList.join('');
+        }
+
+        function updateSaleRowProductOptions(row, preservedId) {
+            if (!row) return;
+            const locEl = row.querySelector('.sale-item-loc');
+            const selectEl = row.querySelector('.sale-item-select');
+            if (!locEl || !selectEl) return;
+
+            const loc = normalizeLocation(locEl.value);
+            const prevVal = preservedId !== undefined ? preservedId : selectEl.value;
+            selectEl.innerHTML = getSaleDropdownOptionsForLocation(loc);
+
+            if (prevVal && Array.from(selectEl.options).some(opt => String(opt.value) === String(prevVal))) {
+                selectEl.value = prevVal;
+            }
+        }
+
+        function updatePurchaseRowProductOptions(row, preservedId) {
+            if (!row) return;
+            const locEl = row.querySelector('.purch-item-loc');
+            const selectEl = row.querySelector('.purch-item-select');
+            if (!locEl || !selectEl) return;
+
+            const loc = normalizeLocation(locEl.value);
+            const prevVal = preservedId !== undefined ? preservedId : selectEl.value;
+            selectEl.innerHTML = getPurchaseDropdownOptionsForLocation(loc);
+
+            if (prevVal) {
+                const matchedLocItem = findInventoryItem(prevVal, app.inventory.find(i => String(i.id) === String(prevVal)), loc);
+                const targetVal = matchedLocItem ? matchedLocItem.id : prevVal;
+                if (Array.from(selectEl.options).some(opt => String(opt.value) === String(targetVal))) {
+                    selectEl.value = targetVal;
+                }
+            }
         }
 
         function findInventoryItem(itemId, fallbackSpecs, location) {
@@ -816,12 +901,13 @@
             row.style.borderTop = "2px dashed var(--border)";
             row.style.paddingTop = "15px";
             row.innerHTML = `
-                <div class="form-group"><label>Product</label><select class="form-control sale-item-select" required>${window.dropdownOpts}</select></div>
-                <div class="form-group"><label>Source Location</label><select class="form-control sale-item-loc" required><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                <div class="form-group"><label>Source Location</label><select class="form-control sale-item-loc" required onchange="updateSaleRowProductOptions(this.closest('.sale-item-row'))"><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                <div class="form-group"><label>Product (Available in Location)</label><select class="form-control sale-item-select" required></select></div>
                 <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1"></div>
                 <div class="form-group"><label>Custom Unit Price (Opt)</label><input type="number" step="0.01" class="form-control sale-item-price" placeholder="Leave blank to use default"></div>
                 <div style="grid-column: 1 / -1; text-align: right; margin-top: -10px; margin-bottom: 10px;"><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('.sale-item-row').remove()">❌ Remove</button></div>`;
             container.appendChild(row);
+            updateSaleRowProductOptions(row);
         }
 
         function addPurchaseRow() {
@@ -832,12 +918,13 @@
             row.style.borderTop = "2px dashed var(--border)";
             row.style.paddingTop = "15px";
             row.innerHTML = `
-                <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required>${window.dropdownOpts}</select></div>
-                <div class="form-group"><label>Destination Location</label><select class="form-control purch-item-loc" required><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                <div class="form-group"><label>Destination Location</label><select class="form-control purch-item-loc" required onchange="updatePurchaseRowProductOptions(this.closest('.purch-item-row'))"><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required></select></div>
                 <div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1"></div>
                 <div class="form-group"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div>
                 <div style="grid-column: 1 / -1; text-align: right; margin-top: -10px; margin-bottom: 10px;"><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('.purch-item-row').remove()">❌ Remove</button></div>`;
             container.appendChild(row);
+            updatePurchaseRowProductOptions(row);
         }
 
         function resetSalesFormUI() {
@@ -852,11 +939,12 @@
 
             document.getElementById('sales-items-container').innerHTML = `
                 <div class="form-row sale-item-row">
-                    <div class="form-group"><label>Product</label><select class="form-control sale-item-select" required>${window.dropdownOpts}</select></div>
-                    <div class="form-group"><label>Source Location</label><select class="form-control sale-item-loc" required><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                    <div class="form-group"><label>Source Location</label><select class="form-control sale-item-loc" required onchange="updateSaleRowProductOptions(this.closest('.sale-item-row'))"><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                    <div class="form-group"><label>Product (Available in Location)</label><select class="form-control sale-item-select" required></select></div>
                     <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1"></div>
                     <div class="form-group"><label>Custom Unit Price (Opt)</label><input type="number" step="0.01" class="form-control sale-item-price" placeholder="Leave blank to use default"></div>
                 </div>`;
+            updateSaleRowProductOptions(document.querySelector('#sales-items-container .sale-item-row'));
             setDates();
         }
 
@@ -872,11 +960,12 @@
 
             document.getElementById('purchases-items-container').innerHTML = `
                 <div class="form-row purch-item-row">
-                    <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required>${window.dropdownOpts}</select></div>
-                    <div class="form-group"><label>Destination Location</label><select class="form-control purch-item-loc" required><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                    <div class="form-group"><label>Destination Location</label><select class="form-control purch-item-loc" required onchange="updatePurchaseRowProductOptions(this.closest('.purch-item-row'))"><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                    <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required></select></div>
                     <div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1"></div>
                     <div class="form-group"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" placeholder="Leave blank to keep current cost"></div>
                 </div>`;
+            updatePurchaseRowProductOptions(document.querySelector('#purchases-items-container .purch-item-row'));
             setDates();
         }
 
@@ -905,14 +994,25 @@
 
             document.getElementById('sales-items-container').innerHTML = `
                 <div class="form-row sale-item-row">
-                    <div class="form-group"><label>Product</label><select class="form-control sale-item-select" required>${window.dropdownOpts}</select></div>
-                    <div class="form-group"><label>Source Location</label><select class="form-control sale-item-loc" required><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                    <div class="form-group"><label>Source Location</label><select class="form-control sale-item-loc" required onchange="updateSaleRowProductOptions(this.closest('.sale-item-row'))"><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                    <div class="form-group"><label>Product (Available in Location)</label><select class="form-control sale-item-select" required></select></div>
                     <div class="form-group"><label>Qty</label><input type="number" class="form-control sale-item-qty" required min="1" value="${sale.qty}"></div>
                     <div class="form-group"><label>Unit Price (ETB)</label><input type="number" step="0.01" class="form-control sale-item-price" value="${unitPrice}" placeholder="Leave blank to use default"></div>
                 </div>`;
 
-            document.querySelector('#sales-items-container .sale-item-select').value = sale.itemId;
-            document.querySelector('#sales-items-container .sale-item-loc').value = saleLoc;
+            const row = document.querySelector('#sales-items-container .sale-item-row');
+            row.querySelector('.sale-item-loc').value = saleLoc;
+            updateSaleRowProductOptions(row, sale.itemId);
+
+            // If item currently has 0 remaining stock in that branch, ensure it still appears selectable while editing
+            const selectEl = row.querySelector('.sale-item-select');
+            if (matchedItem && !Array.from(selectEl.options).some(opt => String(opt.value) === String(sale.itemId))) {
+                const extraOpt = document.createElement('option');
+                extraOpt.value = matchedItem.id;
+                extraOpt.textContent = `${matchedItem.type} ${matchedItem.dimensions} (${matchedItem.thickness}) — ${matchedItem.qty} in stock`;
+                selectEl.appendChild(extraOpt);
+                selectEl.value = matchedItem.id;
+            }
 
             document.getElementById('sales-panel').scrollIntoView({ behavior: 'smooth' });
         }
@@ -942,14 +1042,15 @@
 
             document.getElementById('purchases-items-container').innerHTML = `
                 <div class="form-row purch-item-row">
-                    <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required>${window.dropdownOpts}</select></div>
-                    <div class="form-group"><label>Destination Location</label><select class="form-control purch-item-loc" required><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                    <div class="form-group"><label>Destination Location</label><select class="form-control purch-item-loc" required onchange="updatePurchaseRowProductOptions(this.closest('.purch-item-row'))"><option value="Goro">Goro</option><option value="Cambridge">Cambridge</option><option value="Store">Store</option></select></div>
+                    <div class="form-group"><label>Product</label><select class="form-control purch-item-select" required></select></div>
                     <div class="form-group"><label>Qty Added</label><input type="number" class="form-control purch-item-qty" required min="1" value="${entry.qty}"></div>
                     <div class="form-group"><label>New Purch. Price (Opt)</label><input type="number" step="0.01" class="form-control purch-item-price" value="${savedPrice}" placeholder="Leave blank to keep current cost"></div>
                 </div>`;
 
-            document.querySelector('#purchases-items-container .purch-item-select').value = entry.itemId;
-            document.querySelector('#purchases-items-container .purch-item-loc').value = purchLoc;
+            const row = document.querySelector('#purchases-items-container .purch-item-row');
+            row.querySelector('.purch-item-loc').value = purchLoc;
+            updatePurchaseRowProductOptions(row, entry.itemId);
 
             document.getElementById('purchases-panel').scrollIntoView({ behavior: 'smooth' });
         }
@@ -988,12 +1089,13 @@
             }
         }
 
-        function toggleLocationAccordion(loc) {
+        function toggleLocationAccordion(sectionKey, loc) {
             const normalized = normalizeLocation(loc);
-            openLocationSections[normalized] = !openLocationSections[normalized];
-            const detailsEl = document.getElementById(`inv-loc-details-${normalized}`);
+            if (!openLocationSections[sectionKey]) return;
+            openLocationSections[sectionKey][normalized] = !openLocationSections[sectionKey][normalized];
+            const detailsEl = document.getElementById(`${sectionKey}-loc-details-${normalized}`);
             if (detailsEl) {
-                detailsEl.classList.toggle('open', openLocationSections[normalized]);
+                detailsEl.classList.toggle('open', openLocationSections[sectionKey][normalized]);
             }
         }
 
@@ -1138,7 +1240,7 @@
                         return (a.thickness || "").localeCompare(b.thickness || "", undefined, { numeric: true });
                     });
 
-                const isOpen = isSearching ? items.length > 0 : Boolean(openLocationSections[loc]);
+                const isOpen = isSearching ? items.length > 0 : Boolean(openLocationSections.inventory[loc]);
                 const badgeClass = isSearching && items.length > 0 ? 'badge badge-accent' : 'badge';
                 const cardClass = isSearching && items.length > 0 ? 'panel location-accordion has-matches' : 'panel location-accordion';
                 const countLabel = items.length === 1 ? '1 item' : `${items.length} items`;
@@ -1163,14 +1265,14 @@
 
                 return `
                     <div class="${cardClass}" style="padding:0; overflow:hidden; margin-bottom:20px;">
-                        <div class="group-header" onclick="toggleLocationAccordion('${loc}')">
+                        <div class="group-header" onclick="toggleLocationAccordion('inventory', '${loc}')">
                             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                                 <span style="font-weight:700; font-size:1.05rem; color:var(--primary);">📍 ${loc}</span>
                                 <span class="${badgeClass}">${countLabel}</span>
                             </div>
                             <div style="font-size:0.88rem; font-weight:600; color:var(--text-muted);">${isOpen ? 'Hide ▲' : 'Show ▼'}</div>
                         </div>
-                        <div id="inv-loc-details-${loc}" class="group-details${isOpen ? ' open' : ''}">
+                        <div id="inventory-loc-details-${loc}" class="group-details${isOpen ? ' open' : ''}">
                             <div class="table-container" style="border:none; border-radius:0; box-shadow:none;">
                                 <table>
                                     <thead><tr><th>Type</th><th>Dim</th><th>Thick/Len</th><th>Price</th><th style="text-align:center;">Cost Added</th><th>Qty</th><th>Actions</th></tr></thead>
@@ -1191,67 +1293,134 @@
                 document.getElementById('sales-history-container').innerHTML = '';
                 return;
             }
-            const search = document.getElementById('searchSales').value.toLowerCase();
-            const filtered = app.sales.filter(s => (s.customer||'').toLowerCase().includes(search));
-            const groups = {}; filtered.forEach(s => { if(!groups[s.date]) groups[s.date] = []; groups[s.date].push(s); });
-            const dates = Object.keys(groups).sort().reverse();
-            document.getElementById('sales-history-container').innerHTML = dates.map(date => {
-                const total = groups[date].reduce((sum, s) => sum + s.total, 0);
+            const rawSearch = document.getElementById('searchSales').value;
+            const search = rawSearch.trim().toLowerCase();
+            const isSearching = search.length > 0;
+
+            const filtered = app.sales.filter(s =>
+                !isSearching ||
+                (s.customer || '').toLowerCase().includes(search) ||
+                getItemName(s.itemId).toLowerCase().includes(search)
+            );
+
+            const html = VALID_LOCATIONS.map(loc => {
+                const locSales = filtered.filter(s => {
+                    const itemRef = app.inventory.find(i => i.id == s.itemId);
+                    return normalizeLocation(s.location || (itemRef && itemRef.location)) === loc;
+                });
+
+                const isOpen = isSearching ? locSales.length > 0 : Boolean(openLocationSections.sales[loc]);
+                const badgeClass = isSearching && locSales.length > 0 ? 'badge badge-accent' : 'badge';
+                const cardClass = isSearching && locSales.length > 0 ? 'panel location-accordion has-matches' : 'panel location-accordion';
+                const countLabel = locSales.length === 1 ? '1 sale' : `${locSales.length} sales`;
+
+                const groups = {};
+                locSales.forEach(s => {
+                    if (!groups[s.date]) groups[s.date] = [];
+                    groups[s.date].push(s);
+                });
+                const dates = Object.keys(groups).sort().reverse();
+
+                const innerHtml = dates.length > 0
+                    ? dates.map(date => {
+                        const total = groups[date].reduce((sum, s) => sum + s.total, 0);
+                        return `
+                        <div class="nested-date-card">
+                            <div class="nested-date-header" onclick="this.nextElementSibling.classList.toggle('open')">
+                                <div><b>📅 ${date}</b></div>
+                                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                    <span style="color:var(--success); font-weight:bold;">Total: ${formatMoney(total)} ▼</span>
+                                    <button type="button" class="btn btn-danger btn-sm" onclick="event.stopPropagation(); deleteSalesByDate('${date}', '${loc}')">🗑️ Delete Date</button>
+                                </div>
+                            </div>
+                            <div class="group-details open">
+                                <div class="table-container" style="border:none; border-radius:0; box-shadow:none;">
+                                    <table>
+                                        <thead><tr><th>Client</th><th>Item</th><th>Qty</th><th>Total</th><th></th></tr></thead>
+                                        <tbody>
+                                            ${groups[date].map(s => `<tr><td>${s.customer||'-'}</td><td>${getItemName(s.itemId)}</td><td>${s.qty}</td><td>${formatMoney(s.total)}</td><td style="display:flex; gap:5px;"><button class="btn btn-warning btn-sm" onclick="editSale('${s.id}')">Edit</button><button class="btn btn-primary btn-sm" onclick="printReceipt('${s.id}')">Print</button><button class="btn btn-danger btn-sm" onclick="deleteSale('${s.id}')">Delete</button></td></tr>`).join('')}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>`;
+                    }).join('')
+                    : `<div style="padding:22px; text-align:center; color:var(--text-muted);">${isSearching ? `No matching sales in ${loc}.` : `No sales recorded for ${loc} yet.`}</div>`;
+
                 return `
-                <div class="panel" style="padding:0; overflow:hidden; margin-bottom:20px;">
-                    <div class="group-header" onclick="this.nextElementSibling.classList.toggle('open')">
-                        <div><b>📅 ${date}</b></div>
-                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                            <span style="color:var(--success); font-weight:bold;">Total: ${formatMoney(total)} ▼</span>
-                            <button type="button" class="btn btn-danger btn-sm" onclick="event.stopPropagation(); deleteSalesByDate('${date}')">🗑️ Delete Date</button>
+                    <div class="${cardClass}" style="padding:0; overflow:hidden; margin-bottom:20px;">
+                        <div class="group-header" onclick="toggleLocationAccordion('sales', '${loc}')">
+                            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <span style="font-weight:700; font-size:1.05rem; color:var(--primary);">📍 ${loc}</span>
+                                <span class="${badgeClass}">${countLabel}</span>
+                            </div>
+                            <div style="font-size:0.88rem; font-weight:600; color:var(--text-muted);">${isOpen ? 'Hide ▲' : 'Show ▼'}</div>
                         </div>
-                    </div>
-                    <div class="group-details">
-                        <div class="table-container">
-                            <table>
-                                <thead><tr><th>Client</th><th>Item</th><th>Location</th><th>Qty</th><th>Total</th><th></th></tr></thead>
-                                <tbody>
-                                    ${groups[date].map(s => {
-                                        const itemRef = app.inventory.find(i => i.id == s.itemId);
-                                        const loc = normalizeLocation(s.location || (itemRef && itemRef.location));
-                                        return `<tr><td>${s.customer||'-'}</td><td>${getItemName(s.itemId)}</td><td><span class="badge">${loc}</span></td><td>${s.qty}</td><td>${formatMoney(s.total)}</td><td style="display:flex; gap:5px;"><button class="btn btn-warning btn-sm" onclick="editSale('${s.id}')">Edit</button><button class="btn btn-primary btn-sm" onclick="printReceipt('${s.id}')">Print</button><button class="btn btn-danger btn-sm" onclick="deleteSale('${s.id}')">Delete</button></td></tr>`;
-                                    }).join('')}
-                                </tbody>
-                            </table>
+                        <div id="sales-loc-details-${loc}" class="group-details${isOpen ? ' open' : ''}">
+                            ${innerHtml}
                         </div>
-                    </div>
-                </div>`;
-            }).join('') || '<div style="padding:20px;">No sales found.</div>';
+                    </div>`;
+            }).join('');
+
+            document.getElementById('sales-history-container').innerHTML = html;
         }
 
         function renderPurchaseHistory() {
-            const groups = {}; app.purchases.forEach(p => { if(!groups[p.date]) groups[p.date] = []; groups[p.date].push(p); });
-            const dates = Object.keys(groups).sort().reverse();
-            document.getElementById('purchase-history-container').innerHTML = dates.map(date => `
-                <div class="panel" style="padding:0; overflow:hidden; margin-bottom:20px;">
-                    <div class="group-header" onclick="this.nextElementSibling.classList.toggle('open')">
-                        <div><b>📅 ${date}</b></div>
-                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                            <span style="font-size:0.9rem;">${groups[date].length} Entries ▼</span>
-                            <button type="button" class="btn btn-danger btn-sm" onclick="event.stopPropagation(); deletePurchasesByDate('${date}')">🗑️ Delete Date</button>
+            const html = VALID_LOCATIONS.map(loc => {
+                const locPurchases = app.purchases.filter(p => {
+                    const itemRef = app.inventory.find(i => i.id == p.itemId);
+                    return normalizeLocation(p.location || (itemRef && itemRef.location)) === loc;
+                });
+
+                const isOpen = Boolean(openLocationSections.purchases[loc]);
+                const countLabel = locPurchases.length === 1 ? '1 entry' : `${locPurchases.length} entries`;
+
+                const groups = {};
+                locPurchases.forEach(p => {
+                    if (!groups[p.date]) groups[p.date] = [];
+                    groups[p.date].push(p);
+                });
+                const dates = Object.keys(groups).sort().reverse();
+
+                const innerHtml = dates.length > 0
+                    ? dates.map(date => `
+                        <div class="nested-date-card">
+                            <div class="nested-date-header" onclick="this.nextElementSibling.classList.toggle('open')">
+                                <div><b>📅 ${date}</b></div>
+                                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                    <span style="font-size:0.9rem;">${groups[date].length} Entries ▼</span>
+                                    <button type="button" class="btn btn-danger btn-sm" onclick="event.stopPropagation(); deletePurchasesByDate('${date}', '${loc}')">🗑️ Delete Date</button>
+                                </div>
+                            </div>
+                            <div class="group-details open">
+                                <div class="table-container" style="border:none; border-radius:0; box-shadow:none;">
+                                    <table>
+                                        <thead><tr><th>Supplier</th><th>Item</th><th>Qty Added</th><th></th></tr></thead>
+                                        <tbody>
+                                            ${groups[date].map(p => `<tr><td>${p.supplier||'-'}</td><td>${getItemName(p.itemId)}</td><td>${p.qty}</td><td style="display:flex; gap:5px;"><button class="btn btn-warning btn-sm" onclick="editPurchase('${p.id}')">Edit</button><button class="btn btn-danger btn-sm" onclick="deletePurchase('${p.id}')">Delete</button></td></tr>`).join('')}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>`).join('')
+                    : `<div style="padding:22px; text-align:center; color:var(--text-muted);">No stock entries recorded for ${loc} yet.</div>`;
+
+                return `
+                    <div class="panel location-accordion" style="padding:0; overflow:hidden; margin-bottom:20px;">
+                        <div class="group-header" onclick="toggleLocationAccordion('purchases', '${loc}')">
+                            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <span style="font-weight:700; font-size:1.05rem; color:var(--primary);">📍 ${loc}</span>
+                                <span class="badge">${countLabel}</span>
+                            </div>
+                            <div style="font-size:0.88rem; font-weight:600; color:var(--text-muted);">${isOpen ? 'Hide ▲' : 'Show ▼'}</div>
                         </div>
-                    </div>
-                    <div class="group-details">
-                        <div class="table-container">
-                            <table>
-                                <thead><tr><th>Supplier</th><th>Item</th><th>Location</th><th>Qty Added</th><th></th></tr></thead>
-                                <tbody>
-                                    ${groups[date].map(p => {
-                                        const itemRef = app.inventory.find(i => i.id == p.itemId);
-                                        const loc = normalizeLocation(p.location || (itemRef && itemRef.location));
-                                        return `<tr><td>${p.supplier||'-'}</td><td>${getItemName(p.itemId)}</td><td><span class="badge">${loc}</span></td><td>${p.qty}</td><td style="display:flex; gap:5px;"><button class="btn btn-warning btn-sm" onclick="editPurchase('${p.id}')">Edit</button><button class="btn btn-danger btn-sm" onclick="deletePurchase('${p.id}')">Delete</button></td></tr>`;
-                                    }).join('')}
-                                </tbody>
-                            </table>
+                        <div id="purchases-loc-details-${loc}" class="group-details${isOpen ? ' open' : ''}">
+                            ${innerHtml}
                         </div>
-                    </div>
-                </div>
-            `).join('') || '<div style="padding:20px;">No entries found.</div>';
+                    </div>`;
+            }).join('');
+
+            document.getElementById('purchase-history-container').innerHTML = html;
         }
 
         function duplicateItem(id) {
@@ -1287,7 +1456,7 @@
             const price = parseFloat(document.getElementById('item-price').value);
             const qty = parseInt(document.getElementById('item-qty').value);
 
-            openLocationSections[loc] = true;
+            openLocationSections.inventory[loc] = true;
 
             if (editingItemId) {
                 const targetItem = app.inventory.find(i => i.id == editingItemId);
@@ -1412,6 +1581,7 @@
                 existingSale.priceAtSale = finalPrice;
                 existingSale.total = newQty * finalPrice;
 
+                openLocationSections.sales[newLoc] = true;
                 saveToCloud();
                 alert("Sale updated and stock adjusted!");
                 resetSalesFormUI();
@@ -1451,6 +1621,7 @@
                 const receiptId = Date.now().toString();
                 itemsToProcess.forEach((p, index) => {
                     p.item.qty -= p.qty;
+                    openLocationSections.sales[p.loc] = true;
                     const finalPrice = !isNaN(p.customPrice) ? p.customPrice : p.item.price;
                     app.sales.push({ 
                         id: receiptId + "_" + index,
@@ -1513,7 +1684,8 @@
 
                 // 2. Add new quantity strictly to the selected destination location
                 newItem.qty += newQty;
-                openLocationSections[newLoc] = true;
+                openLocationSections.inventory[newLoc] = true;
+                openLocationSections.purchases[newLoc] = true;
                 if (!isNaN(customPurchPrice)) {
                     newItem.purchPrice = customPurchPrice;
                 }
@@ -1547,7 +1719,8 @@
                 const item = ensureLocationInventoryRecord(id, loc);
                 if(item) { 
                     item.qty += qty; 
-                    openLocationSections[loc] = true;
+                    openLocationSections.inventory[loc] = true;
+                    openLocationSections.purchases[loc] = true;
                     if(!isNaN(customPurchPrice)) {
                         item.purchPrice = customPurchPrice;
                     }
@@ -1605,10 +1778,11 @@
             
             window.dropdownOpts = `<option value="">-- Select --</option>` + app.inventory.map(i => `<option value="${i.id}">${i.type} ${i.dimensions} (${i.thickness}) — ${normalizeLocation(i.location)} (${i.qty})</option>`).join('');
             
-            document.querySelectorAll('.sale-item-select, .purch-item-select').forEach(el => {
-                const currentVal = el.value;
-                el.innerHTML = window.dropdownOpts;
-                el.value = currentVal;
+            document.querySelectorAll('.sale-item-row').forEach(row => {
+                updateSaleRowProductOptions(row);
+            });
+            document.querySelectorAll('.purch-item-row').forEach(row => {
+                updatePurchaseRowProductOptions(row);
             });
             
             // ADMIN REPORT (With Money & Profit)
@@ -1683,37 +1857,47 @@
             }
         }
 
-        // --- BULK DELETE BY DATE (DOES NOT CHANGE STOCK) ---
-        function deleteSalesByDate(date) {
+        // --- BULK DELETE BY DATE (OPTIONAL LOCATION SCOPE, DOES NOT CHANGE STOCK) ---
+        function deleteSalesByDate(date, location) {
             if (!hasSalesAccess()) {
                 syncSalesLockUI();
                 return;
             }
-            const count = app.sales.filter(s => s.date === date).length;
-            if (count === 0) return;
-            if (confirm(`Delete all ${count} sale record(s) for ${date}? Stock quantities will NOT be changed.`)) {
-                if (editingSaleId) {
-                    const activeSale = app.sales.find(s => s.id === editingSaleId);
-                    if (activeSale && activeSale.date === date) {
-                        resetSalesFormUI();
-                    }
+            const targetLoc = location ? normalizeLocation(location) : null;
+            const matches = app.sales.filter(s => {
+                if (s.date !== date) return false;
+                if (!targetLoc) return true;
+                const itemRef = app.inventory.find(i => i.id == s.itemId);
+                return normalizeLocation(s.location || (itemRef && itemRef.location)) === targetLoc;
+            });
+            if (matches.length === 0) return;
+            const scopeLabel = targetLoc ? ` in ${targetLoc}` : '';
+            if (confirm(`Delete all ${matches.length} sale record(s) for ${date}${scopeLabel}? Stock quantities will NOT be changed.`)) {
+                const matchIds = new Set(matches.map(s => s.id));
+                if (editingSaleId && matchIds.has(editingSaleId)) {
+                    resetSalesFormUI();
                 }
-                app.sales = app.sales.filter(s => s.date !== date);
+                app.sales = app.sales.filter(s => !matchIds.has(s.id));
                 saveToCloud();
             }
         }
 
-        function deletePurchasesByDate(date) {
-            const count = app.purchases.filter(p => p.date === date).length;
-            if (count === 0) return;
-            if (confirm(`Delete all ${count} stock entry record(s) for ${date}? Stock quantities will NOT be changed.`)) {
-                if (editingPurchaseId) {
-                    const activeEntry = app.purchases.find(p => p.id === editingPurchaseId);
-                    if (activeEntry && activeEntry.date === date) {
-                        resetPurchasesFormUI();
-                    }
+        function deletePurchasesByDate(date, location) {
+            const targetLoc = location ? normalizeLocation(location) : null;
+            const matches = app.purchases.filter(p => {
+                if (p.date !== date) return false;
+                if (!targetLoc) return true;
+                const itemRef = app.inventory.find(i => i.id == p.itemId);
+                return normalizeLocation(p.location || (itemRef && itemRef.location)) === targetLoc;
+            });
+            if (matches.length === 0) return;
+            const scopeLabel = targetLoc ? ` in ${targetLoc}` : '';
+            if (confirm(`Delete all ${matches.length} stock entry record(s) for ${date}${scopeLabel}? Stock quantities will NOT be changed.`)) {
+                const matchIds = new Set(matches.map(p => p.id));
+                if (editingPurchaseId && matchIds.has(editingPurchaseId)) {
+                    resetPurchasesFormUI();
                 }
-                app.purchases = app.purchases.filter(p => p.date !== date);
+                app.purchases = app.purchases.filter(p => !matchIds.has(p.id));
                 saveToCloud();
             }
         }
