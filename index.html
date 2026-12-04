@@ -195,8 +195,11 @@
         .group-header:hover { background: #f4f4f5; }
         .group-details { display: none; background: #ffffff; border-bottom: 1px solid var(--border); }
         .group-details.open { display: block; }
+        .location-accordion { border-left: 4px solid var(--primary); transition: border-color 0.2s; }
+        .location-accordion.has-matches { border-left-color: var(--accent); }
         .flex-between { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; gap: 12px; flex-wrap: wrap; }
-        .badge { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: bold; background: #18181b; color: #ffffff; }
+        .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; background: #18181b; color: #ffffff; }
+        .badge-accent { background: var(--accent); color: #ffffff; }
 
         /* --- LOADER --- */
         #cloud-loader { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.92); z-index: 100; display: flex; justify-content: center; align-items: center; flex-direction: column; font-weight: bold; color: var(--accent); }
@@ -315,15 +318,7 @@
         <section id="inventory" class="section active">
             <div class="flex-between">
                 <h1>Inventory Management</h1>
-                <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-                    <select id="filter-inv-location" class="form-control" style="width:170px;" onchange="renderInventory()">
-                        <option value="ALL">All Locations</option>
-                        <option value="Goro">Goro</option>
-                        <option value="Cambridge">Cambridge</option>
-                        <option value="Store">Store</option>
-                    </select>
-                    <input type="text" id="searchInput" class="form-control" placeholder="🔍 Search..." style="width: 260px;" onkeyup="renderInventory()">
-                </div>
+                <input type="text" id="searchInput" class="form-control" placeholder="🔍 Search products across locations..." style="width: 300px;" onkeyup="renderInventory()">
             </div>
             <div class="panel" id="inventory-panel">
                 <div class="edit-banner" id="inv-edit-banner">✏️ Editing Product — Update Type, Location, or item fields below and click Save Changes.</div>
@@ -360,7 +355,7 @@
                     <button type="button" class="btn btn-outline" id="cancel-btn" style="display:none; margin-left:10px;" onclick="resetForm()">Cancel</button>
                 </form>
             </div>
-            <div id="inventory-container" class="table-container"></div>
+            <div id="inventory-container"></div>
         </section>
 
         <section id="sales" class="section">
@@ -561,6 +556,7 @@
         window.dropdownOpts = ""; 
 
         const VALID_LOCATIONS = ["Goro", "Cambridge", "Store"];
+        const openLocationSections = { Goro: false, Cambridge: false, Store: false };
 
         function normalizeLocation(loc) {
             if (!loc) return "Goro";
@@ -793,11 +789,6 @@
             const i = app.inventory.find(x => x.id == id);
             return i ? `${i.type} ${i.dimensions} (${i.thickness})` : 'Unknown';
         }
-        function getItemFullLabel(id, explicitLoc) {
-            const i = app.inventory.find(x => x.id == id);
-            const loc = normalizeLocation(explicitLoc || (i && i.location));
-            return i ? `${i.type} ${i.dimensions} (${i.thickness}) [${loc}]` : `Unknown [${loc}]`;
-        }
 
         function get30DayWindowBounds() {
             const now = new Date();
@@ -997,6 +988,15 @@
             }
         }
 
+        function toggleLocationAccordion(loc) {
+            const normalized = normalizeLocation(loc);
+            openLocationSections[normalized] = !openLocationSections[normalized];
+            const detailsEl = document.getElementById(`inv-loc-details-${normalized}`);
+            if (detailsEl) {
+                detailsEl.classList.toggle('open', openLocationSections[normalized]);
+            }
+        }
+
         function renderTopSoldWidget() {
             const tbody = document.getElementById('dash-top-sold-table');
             if (!tbody) return;
@@ -1116,24 +1116,72 @@
         function scrollToLowStock() { document.getElementById('low-stock-section').scrollIntoView({ behavior: 'smooth' }); }
 
         function renderInventory() {
-            const term = document.getElementById('searchInput').value.toLowerCase();
-            const locFilterEl = document.getElementById('filter-inv-location');
-            const selectedLoc = locFilterEl ? locFilterEl.value : 'ALL';
+            const rawTerm = document.getElementById('searchInput').value;
+            const term = rawTerm.trim().toLowerCase();
+            const isSearching = term.length > 0;
 
-            const filtered = app.inventory.filter(i => {
-                const matchesTerm = (i.type||"").toLowerCase().includes(term) || (i.dimensions||"").toLowerCase().includes(term) || normalizeLocation(i.location).toLowerCase().includes(term);
-                const matchesLoc = selectedLoc === 'ALL' || normalizeLocation(i.location) === selectedLoc;
-                return matchesTerm && matchesLoc;
-            });
+            const html = VALID_LOCATIONS.map(loc => {
+                const items = app.inventory
+                    .filter(i => normalizeLocation(i.location) === loc)
+                    .filter(i => {
+                        if (!isSearching) return true;
+                        return (i.type || "").toLowerCase().includes(term) ||
+                               (i.dimensions || "").toLowerCase().includes(term) ||
+                               (i.thickness || "").toLowerCase().includes(term) ||
+                               (i.length || "").toLowerCase().includes(term);
+                    })
+                    .sort((a, b) => {
+                        const typeCmp = (a.type || "").localeCompare(b.type || "");
+                        if (typeCmp !== 0) return typeCmp;
+                        const dimCmp = (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true });
+                        if (dimCmp !== 0) return dimCmp;
+                        return (a.thickness || "").localeCompare(b.thickness || "", undefined, { numeric: true });
+                    });
 
-            const groups = {}; filtered.forEach(item => { if(!groups[item.type]) groups[item.type] = []; groups[item.type].push(item); });
-            let html = '';
-            Object.keys(groups).sort().forEach(type => {
-                const items = groups[type].sort((a,b) => (a.dimensions||"").localeCompare(b.dimensions||"", undefined, {numeric:true}) || normalizeLocation(a.location).localeCompare(normalizeLocation(b.location)));
-                const escapedType = type.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-                html += `<div class="group-header" onclick="this.nextElementSibling.classList.toggle('open')"><div><span style="font-weight:bold; color:var(--primary);">📂 ${type}</span></div><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); renameProductType('${escapedType}')">✏️ Rename Type</button><span style="font-size:0.9rem;">${items.length} Items ▼</span></div></div><div class="group-details"><div class="table-container"><table><thead><tr><th>Dim</th><th>Thick/Len</th><th>Loc</th><th>Price</th><th style="text-align:center;">Cost Added</th><th>Qty</th><th>Actions</th></tr></thead><tbody>${items.map(i => `<tr><td><b>${i.dimensions}</b></td><td>${i.thickness} / ${i.length}</td><td><span class="badge">${normalizeLocation(i.location)}</span></td><td>${formatMoney(i.price)}</td><td style="text-align:center;">${i.purchPrice ? '✅' : '-'}</td><td style="color:${i.qty<LOW_STOCK_THRESHOLD?'var(--danger)':'inherit'}; font-weight:bold;">${i.qty}</td><td><button class="btn btn-warning btn-sm" onclick="duplicateItem('${i.id}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="delItem('${i.id}')">Del</button></td></tr>`).join('')}</tbody></table></div></div>`;
-            });
-            document.getElementById('inventory-container').innerHTML = html || '<div style="padding:20px;">No items.</div>';
+                const isOpen = isSearching ? items.length > 0 : Boolean(openLocationSections[loc]);
+                const badgeClass = isSearching && items.length > 0 ? 'badge badge-accent' : 'badge';
+                const cardClass = isSearching && items.length > 0 ? 'panel location-accordion has-matches' : 'panel location-accordion';
+                const countLabel = items.length === 1 ? '1 item' : `${items.length} items`;
+
+                const rowsHtml = items.length > 0
+                    ? items.map(i => {
+                        const escapedType = (i.type || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+                        return `<tr>
+                            <td>
+                                <b>${i.type}</b>
+                                <button type="button" class="btn btn-outline btn-sm" style="margin-left:6px; padding:2px 7px; font-size:0.75rem;" title="Rename Product Type" onclick="renameProductType('${escapedType}')">✏️</button>
+                            </td>
+                            <td><b>${i.dimensions}</b></td>
+                            <td>${i.thickness} / ${i.length}</td>
+                            <td>${formatMoney(i.price)}</td>
+                            <td style="text-align:center;">${i.purchPrice ? '✅' : '-'}</td>
+                            <td style="color:${i.qty < LOW_STOCK_THRESHOLD ? 'var(--danger)' : 'inherit'}; font-weight:bold;">${i.qty}</td>
+                            <td><button class="btn btn-warning btn-sm" onclick="duplicateItem('${i.id}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="delItem('${i.id}')">Del</button></td>
+                        </tr>`;
+                    }).join('')
+                    : `<tr><td colspan="7" style="text-align:center; padding:22px; color:var(--text-muted);">${isSearching ? `No matching products in ${loc}.` : `No products stored in ${loc} yet.`}</td></tr>`;
+
+                return `
+                    <div class="${cardClass}" style="padding:0; overflow:hidden; margin-bottom:20px;">
+                        <div class="group-header" onclick="toggleLocationAccordion('${loc}')">
+                            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <span style="font-weight:700; font-size:1.05rem; color:var(--primary);">📍 ${loc}</span>
+                                <span class="${badgeClass}">${countLabel}</span>
+                            </div>
+                            <div style="font-size:0.88rem; font-weight:600; color:var(--text-muted);">${isOpen ? 'Hide ▲' : 'Show ▼'}</div>
+                        </div>
+                        <div id="inv-loc-details-${loc}" class="group-details${isOpen ? ' open' : ''}">
+                            <div class="table-container" style="border:none; border-radius:0; box-shadow:none;">
+                                <table>
+                                    <thead><tr><th>Type</th><th>Dim</th><th>Thick/Len</th><th>Price</th><th style="text-align:center;">Cost Added</th><th>Qty</th><th>Actions</th></tr></thead>
+                                    <tbody>${rowsHtml}</tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>`;
+            }).join('');
+
+            document.getElementById('inventory-container').innerHTML = html;
             const types = [...new Set(app.inventory.map(i => i.type))].sort(); document.getElementById('list-types').innerHTML = types.map(t=>`<option value="${t}">`).join('');
             const dims = [...new Set(app.inventory.map(i => i.dimensions))].sort(); document.getElementById('list-dims').innerHTML = dims.map(d=>`<option value="${d}">`).join('');
         }
@@ -1238,6 +1286,8 @@
             const purchPrice = parseFloat(document.getElementById('item-purch-price').value); 
             const price = parseFloat(document.getElementById('item-price').value);
             const qty = parseInt(document.getElementById('item-qty').value);
+
+            openLocationSections[loc] = true;
 
             if (editingItemId) {
                 const targetItem = app.inventory.find(i => i.id == editingItemId);
@@ -1463,6 +1513,7 @@
 
                 // 2. Add new quantity strictly to the selected destination location
                 newItem.qty += newQty;
+                openLocationSections[newLoc] = true;
                 if (!isNaN(customPurchPrice)) {
                     newItem.purchPrice = customPurchPrice;
                 }
@@ -1496,6 +1547,7 @@
                 const item = ensureLocationInventoryRecord(id, loc);
                 if(item) { 
                     item.qty += qty; 
+                    openLocationSections[loc] = true;
                     if(!isNaN(customPurchPrice)) {
                         item.purchPrice = customPurchPrice;
                     }
