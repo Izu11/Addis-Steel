@@ -574,6 +574,18 @@
             return "Goro";
         }
 
+        function formatDisplayDate(dateStr) {
+            if (!dateStr) return "-";
+            const parts = String(dateStr).split("-");
+            if (parts.length !== 3) return dateStr;
+            const year = parseInt(parts[0], 10);
+            const month = parseInt(parts[1], 10) - 1;
+            const day = parseInt(parts[2], 10);
+            const dt = new Date(year, month, day);
+            if (isNaN(dt.getTime())) return dateStr;
+            return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        }
+
         function migrateInventoryLocationsToGoro() {
             let migrated = false;
             if (!Array.isArray(app.inventory)) {
@@ -609,7 +621,6 @@
             const seenSpecs = new Set();
             const mergedList = [];
 
-            // Prefer items already tracked in targetLoc first so their IDs & local stock show directly
             const sortedInv = [...app.inventory].sort((a, b) => {
                 const aMatch = normalizeLocation(a.location) === targetLoc ? 0 : 1;
                 const bMatch = normalizeLocation(b.location) === targetLoc ? 0 : 1;
@@ -1324,12 +1335,14 @@
                 const innerHtml = dates.length > 0
                     ? dates.map(date => {
                         const total = groups[date].reduce((sum, s) => sum + s.total, 0);
+                        const prettyDate = formatDisplayDate(date);
                         return `
                         <div class="nested-date-card">
                             <div class="nested-date-header" onclick="this.nextElementSibling.classList.toggle('open')">
-                                <div><b>📅 ${date}</b></div>
-                                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <div><b>📅 ${prettyDate}</b> <span style="font-size:0.82rem; color:var(--text-muted);">(${date})</span></div>
+                                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                                     <span style="color:var(--success); font-weight:bold;">Total: ${formatMoney(total)} ▼</span>
+                                    <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); printLocationSalesByDate('${date}', '${loc}')">🖨️ Print</button>
                                     <button type="button" class="btn btn-danger btn-sm" onclick="event.stopPropagation(); deleteSalesByDate('${date}', '${loc}')">🗑️ Delete Date</button>
                                 </div>
                             </div>
@@ -1383,12 +1396,15 @@
                 const dates = Object.keys(groups).sort().reverse();
 
                 const innerHtml = dates.length > 0
-                    ? dates.map(date => `
+                    ? dates.map(date => {
+                        const prettyDate = formatDisplayDate(date);
+                        return `
                         <div class="nested-date-card">
                             <div class="nested-date-header" onclick="this.nextElementSibling.classList.toggle('open')">
-                                <div><b>📅 ${date}</b></div>
-                                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <div><b>📅 ${prettyDate}</b> <span style="font-size:0.82rem; color:var(--text-muted);">(${date})</span></div>
+                                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                                     <span style="font-size:0.9rem;">${groups[date].length} Entries ▼</span>
+                                    <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); printLocationPurchasesByDate('${date}', '${loc}')">🖨️ Print</button>
                                     <button type="button" class="btn btn-danger btn-sm" onclick="event.stopPropagation(); deletePurchasesByDate('${date}', '${loc}')">🗑️ Delete Date</button>
                                 </div>
                             </div>
@@ -1402,7 +1418,8 @@
                                     </table>
                                 </div>
                             </div>
-                        </div>`).join('')
+                        </div>`;
+                    }).join('')
                     : `<div style="padding:22px; text-align:center; color:var(--text-muted);">No stock entries recorded for ${loc} yet.</div>`;
 
                 return `
@@ -1900,6 +1917,144 @@
                 app.purchases = app.purchases.filter(p => !matchIds.has(p.id));
                 saveToCloud();
             }
+        }
+
+        // --- SINGLE-DAY PER-LOCATION PRINT FUNCTIONS ---
+        function printLocationSalesByDate(date, location) {
+            if (!hasSalesAccess()) {
+                syncSalesLockUI();
+                return;
+            }
+            const targetLoc = normalizeLocation(location);
+            const sales = app.sales.filter(s => {
+                if (s.date !== date) return false;
+                const itemRef = app.inventory.find(i => i.id == s.itemId);
+                return normalizeLocation(s.location || (itemRef && itemRef.location)) === targetLoc;
+            });
+
+            if (sales.length === 0) {
+                alert(`No sales found for ${targetLoc} on ${formatDisplayDate(date)}.`);
+                return;
+            }
+
+            const total = sales.reduce((sum, s) => sum + (parseFloat(s.total) || 0), 0);
+            const totalUnits = sales.reduce((sum, s) => sum + (parseInt(s.qty) || 0), 0);
+            const prettyDate = formatDisplayDate(date);
+
+            const rows = sales.map(s => {
+                const qty = parseInt(s.qty) || 0;
+                const unitPrice = s.priceAtSale !== undefined && !isNaN(parseFloat(s.priceAtSale))
+                    ? parseFloat(s.priceAtSale)
+                    : (qty > 0 ? (parseFloat(s.total) || 0) / qty : 0);
+                return `<tr>
+                    <td>${s.customer || 'Walk-in'}</td>
+                    <td>${getItemName(s.itemId)}</td>
+                    <td>${qty}</td>
+                    <td style="text-align:right;">${formatMoney(unitPrice)}</td>
+                    <td style="text-align:right; font-weight:bold;">${formatMoney(s.total)}</td>
+                </tr>`;
+            }).join('');
+
+            const html = `
+                <div class="report-box">
+                    <div class="report-header">
+                        <h2>ADDIS STEEL SUPPLIER</h2>
+                        <h3>Daily Sales Report — ${targetLoc}</h3>
+                        <p><b>${targetLoc} — ${prettyDate}</b> (${date}) | Total Entries: ${sales.length}</p>
+                    </div>
+                    <table class="report-table">
+                        <thead>
+                            <tr>
+                                <th>Client</th>
+                                <th>Product</th>
+                                <th>Qty</th>
+                                <th style="text-align:right;">Unit Price</th>
+                                <th style="text-align:right;">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="2" style="text-align:right; font-weight:bold;">DAILY TOTAL (${targetLoc}):</td>
+                                <td style="font-weight:bold;">${totalUnits}</td>
+                                <td></td>
+                                <td style="text-align:right; font-weight:bold;">${formatMoney(total)}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>`;
+
+            document.getElementById('print-area').innerHTML = html;
+            window.print();
+        }
+
+        function printLocationPurchasesByDate(date, location) {
+            const targetLoc = normalizeLocation(location);
+            const entries = app.purchases.filter(p => {
+                if (p.date !== date) return false;
+                const itemRef = app.inventory.find(i => i.id == p.itemId);
+                return normalizeLocation(p.location || (itemRef && itemRef.location)) === targetLoc;
+            });
+
+            if (entries.length === 0) {
+                alert(`No purchase entries found for ${targetLoc} on ${formatDisplayDate(date)}.`);
+                return;
+            }
+
+            let totalUnits = 0;
+            let totalCost = 0;
+            const prettyDate = formatDisplayDate(date);
+
+            const rows = entries.map(p => {
+                const qty = parseInt(p.qty) || 0;
+                const itemRef = app.inventory.find(i => i.id == p.itemId);
+                const unitCost = p.purchPriceAtEntry !== undefined && !isNaN(parseFloat(p.purchPriceAtEntry))
+                    ? parseFloat(p.purchPriceAtEntry)
+                    : (itemRef ? (parseFloat(itemRef.purchPrice) || 0) : 0);
+                const lineCost = qty * unitCost;
+                totalUnits += qty;
+                totalCost += lineCost;
+
+                return `<tr>
+                    <td>${p.supplier || '-'}</td>
+                    <td>${getItemName(p.itemId)}</td>
+                    <td>${qty}</td>
+                    <td style="text-align:right;">${unitCost > 0 ? formatMoney(unitCost) : '-'}</td>
+                    <td style="text-align:right; font-weight:bold;">${lineCost > 0 ? formatMoney(lineCost) : '-'}</td>
+                </tr>`;
+            }).join('');
+
+            const html = `
+                <div class="report-box">
+                    <div class="report-header">
+                        <h2>ADDIS STEEL SUPPLIER</h2>
+                        <h3>Daily Purchase / Stock Entry Report — ${targetLoc}</h3>
+                        <p><b>${targetLoc} — ${prettyDate}</b> (${date}) | Total Entries: ${entries.length}</p>
+                    </div>
+                    <table class="report-table">
+                        <thead>
+                            <tr>
+                                <th>Supplier</th>
+                                <th>Product</th>
+                                <th>Qty Added</th>
+                                <th style="text-align:right;">Unit Cost</th>
+                                <th style="text-align:right;">Total Cost</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="2" style="text-align:right; font-weight:bold;">DAILY TOTAL (${targetLoc}):</td>
+                                <td style="font-weight:bold;">${totalUnits}</td>
+                                <td></td>
+                                <td style="text-align:right; font-weight:bold;">${totalCost > 0 ? formatMoney(totalCost) : '-'}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>`;
+
+            document.getElementById('print-area').innerHTML = html;
+            window.print();
         }
 
         function resetForm() {
