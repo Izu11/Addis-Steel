@@ -289,6 +289,9 @@
         .nested-date-card { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin: 14px; background: #ffffff; }
         .nested-date-header { background: #f9fafb; padding: 12px 18px; cursor: pointer; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
         .nested-date-header:hover { background: #f3f4f6; }
+        .nested-type-card { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin: 14px; background: #ffffff; }
+        .nested-type-header { background: #f4f4f5; padding: 13px 18px; cursor: pointer; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .nested-type-header:hover { background: #e4e4e7; }
         .location-accordion { border-left: 4px solid var(--primary); transition: border-color 0.2s; }
         .location-accordion.has-matches { border-left-color: var(--accent); }
         .flex-between { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; gap: 12px; flex-wrap: wrap; }
@@ -755,6 +758,19 @@
             adminReport: { Cambridge: false, Goro: false, Store: false },
             dashboardReorder: { Cambridge: false, Goro: false, Store: false }
         };
+        const openTypeAccordions = {
+            Goro: {},
+            Cambridge: {},
+            Store: {}
+        };
+
+        function normalizeProductType(rawType) {
+            return String(rawType || "").trim().replace(/\s+/g, " ");
+        }
+
+        function getProductTypeKey(rawType) {
+            return normalizeProductType(rawType).toLowerCase();
+        }
 
         function isValidLocation(loc) {
             return typeof loc === "string" && VALID_LOCATIONS.includes(loc.trim());
@@ -803,7 +819,7 @@
             return app.inventory
                 .filter(i => normalizeLocation(i.location) === targetLoc)
                 .sort((a, b) => {
-                    const tc = (a.type || "").localeCompare(b.type || "");
+                    const tc = normalizeProductType(a.type).localeCompare(normalizeProductType(b.type));
                     if (tc !== 0) return tc;
                     const dc = (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true });
                     if (dc !== 0) return dc;
@@ -818,13 +834,13 @@
             const targetLoc = location.trim();
             const itemsInLoc = app.inventory
                 .filter(i => normalizeLocation(i.location) === targetLoc && (parseInt(i.qty) || 0) > 0)
-                .sort((a, b) => (a.type || "").localeCompare(b.type || "") || (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true }));
+                .sort((a, b) => normalizeProductType(a.type).localeCompare(normalizeProductType(b.type)) || (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true }));
 
             if (itemsInLoc.length === 0) {
                 return `<option value="">-- No stock available in ${targetLoc} --</option>`;
             }
             return `<option value="">-- Select Product (${targetLoc}) --</option>` +
-                itemsInLoc.map(i => `<option value="${i.id}">${i.type} ${i.dimensions} (${i.thickness}) — ${i.qty} in stock</option>`).join('');
+                itemsInLoc.map(i => `<option value="${i.id}">${normalizeProductType(i.type)} ${i.dimensions} (${i.thickness}) — ${i.qty} in stock</option>`).join('');
         }
 
         function getPurchaseDropdownOptionsForLocation(location) {
@@ -836,12 +852,12 @@
                 const aMatch = normalizeLocation(a.location) === targetLoc ? 0 : 1;
                 const bMatch = normalizeLocation(b.location) === targetLoc ? 0 : 1;
                 if (aMatch !== bMatch) return aMatch - bMatch;
-                return (a.type || "").localeCompare(b.type || "") || (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true });
+                return normalizeProductType(a.type).localeCompare(normalizeProductType(b.type)) || (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true });
             });
 
             sortedInv.forEach(i => {
                 const specKey = [
-                    (i.type || "").trim().toLowerCase(),
+                    getProductTypeKey(i.type),
                     (i.dimensions || "").trim().toLowerCase(),
                     (i.thickness || "-").trim().toLowerCase(),
                     (i.length || "-").trim().toLowerCase()
@@ -849,11 +865,12 @@
                 if (seenSpecs.has(specKey)) return;
                 seenSpecs.add(specKey);
 
+                const cleanType = normalizeProductType(i.type);
                 const isInLoc = normalizeLocation(i.location) === targetLoc;
                 const stockNote = isValidLocation(location)
                     ? (isInLoc ? `${i.qty} in ${targetLoc}` : `0 in ${targetLoc}`)
-                    : `${i.type}`;
-                mergedList.push(`<option value="${i.id}">${i.type} ${i.dimensions} (${i.thickness}) — ${stockNote}</option>`);
+                    : cleanType;
+                mergedList.push(`<option value="${i.id}">${cleanType} ${i.dimensions} (${i.thickness}) — ${stockNote}</option>`);
             });
 
             return `<option value="">-- Select Product --</option>` + mergedList.join('');
@@ -904,7 +921,7 @@
             const fromLoc = normalizeLocation(fromEl ? fromEl.value : 'Goro');
             return app.inventory
                 .filter(i => normalizeLocation(i.location) === fromLoc && (parseInt(i.qty) || 0) > 0)
-                .sort((a, b) => (a.type || "").localeCompare(b.type || "") || (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true }));
+                .sort((a, b) => normalizeProductType(a.type).localeCompare(normalizeProductType(b.type)) || (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true }));
         }
 
         function toggleTransferDropdown(event) {
@@ -1010,7 +1027,7 @@
             const availableItems = getTransferSourceItems();
             const filteredItems = availableItems.filter(i => {
                 if (!term) return true;
-                const fullText = `${i.type || ''} ${i.dimensions || ''} ${i.thickness || ''} ${i.length || ''}`.toLowerCase();
+                const fullText = `${normalizeProductType(i.type)} ${i.dimensions || ''} ${i.thickness || ''} ${i.length || ''}`.toLowerCase();
                 return fullText.includes(term);
             });
 
@@ -1031,7 +1048,7 @@
                     <label class="multiselect-option">
                         <span class="multiselect-option-left">
                             <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleTransferProductSelection('${safeId}', this.checked)">
-                            <span><b>${i.type} ${i.dimensions}</b> (${i.thickness || '-'})</span>
+                            <span><b>${normalizeProductType(i.type)} ${i.dimensions}</b> (${i.thickness || '-'})</span>
                         </span>
                         <span class="badge">${i.qty} in stock</span>
                     </label>`;
@@ -1074,7 +1091,7 @@
                 return `
                     <div class="transfer-selected-row">
                         <div>
-                            <div style="font-weight:700; color:var(--primary);">${item.type} ${item.dimensions} (${item.thickness || '-'})</div>
+                            <div style="font-weight:700; color:var(--primary);">${normalizeProductType(item.type)} ${item.dimensions} (${item.thickness || '-'})</div>
                             <div style="font-size:0.82rem; color:var(--text-muted);">Available in ${fromLoc}: <b>${maxQty}</b></div>
                         </div>
                         <div class="transfer-qty-controls">
@@ -1116,7 +1133,7 @@
             if (!ref) return byId || null;
 
             return app.inventory.find(i =>
-                (i.type || "").trim().toLowerCase() === (ref.type || "").trim().toLowerCase() &&
+                getProductTypeKey(i.type) === getProductTypeKey(ref.type) &&
                 (i.dimensions || "").trim().toLowerCase() === (ref.dimensions || "").trim().toLowerCase() &&
                 (i.thickness || "-").trim().toLowerCase() === (ref.thickness || "-").trim().toLowerCase() &&
                 (i.length || "-").trim().toLowerCase() === (ref.length || "-").trim().toLowerCase() &&
@@ -1133,7 +1150,7 @@
             if (!locItem) {
                 locItem = {
                     id: Date.now().toString() + "_" + Math.random().toString(36).slice(2, 7),
-                    type: baseItem.type,
+                    type: normalizeProductType(baseItem.type),
                     dimensions: baseItem.dimensions,
                     thickness: baseItem.thickness || "-",
                     length: baseItem.length || "-",
@@ -1375,7 +1392,7 @@
         function formatMoney(n) { return 'ETB ' + parseFloat(n).toLocaleString('en-ET', {minimumFractionDigits:2}); }
         function getItemName(id) {
             const i = app.inventory.find(x => x.id == id);
-            return i ? `${i.type} ${i.dimensions} (${i.thickness})` : 'Unknown';
+            return i ? `${normalizeProductType(i.type)} ${i.dimensions} (${i.thickness})` : 'Unknown';
         }
 
         function get30DayWindowBounds() {
@@ -1512,7 +1529,7 @@
             if (matchedItem && !Array.from(selectEl.options).some(opt => String(opt.value) === String(sale.itemId))) {
                 const extraOpt = document.createElement('option');
                 extraOpt.value = matchedItem.id;
-                extraOpt.textContent = `${matchedItem.type} ${matchedItem.dimensions} (${matchedItem.thickness}) — ${matchedItem.qty} in stock`;
+                extraOpt.textContent = `${normalizeProductType(matchedItem.type)} ${matchedItem.dimensions} (${matchedItem.thickness}) — ${matchedItem.qty} in stock`;
                 selectEl.appendChild(extraOpt);
                 selectEl.value = matchedItem.id;
             }
@@ -1563,18 +1580,19 @@
         }
 
         function renameProductType(oldType) {
-            const input = prompt(`Rename product type "${oldType}" to:`, oldType);
+            const cleanOld = normalizeProductType(oldType);
+            const input = prompt(`Rename product type "${cleanOld}" to:`, cleanOld);
             if (input === null) return;
-            const newType = input.trim();
+            const newType = normalizeProductType(input);
             if (!newType) {
                 alert("Product type cannot be blank.");
                 return;
             }
-            if (newType === oldType) return;
+            if (newType === cleanOld) return;
 
             let updatedCount = 0;
             app.inventory.forEach(item => {
-                if ((item.type || "").toLowerCase() === oldType.toLowerCase()) {
+                if (getProductTypeKey(item.type) === getProductTypeKey(cleanOld)) {
                     item.type = newType;
                     updatedCount++;
                 }
@@ -1584,11 +1602,11 @@
                 if (editingItemId) {
                     const editingItem = app.inventory.find(i => i.id == editingItemId);
                     if (editingItem) {
-                        document.getElementById('item-type').value = editingItem.type;
+                        document.getElementById('item-type').value = normalizeProductType(editingItem.type);
                     }
                 }
                 saveToCloud();
-                alert(`Updated "${oldType}" to "${newType}" across ${updatedCount} item(s).`);
+                alert(`Updated "${cleanOld}" to "${newType}" across ${updatedCount} item(s).`);
             }
         }
 
@@ -1599,6 +1617,19 @@
             const detailsEl = document.getElementById(`${sectionKey}-loc-details-${normalized}`);
             if (detailsEl) {
                 detailsEl.classList.toggle('open', openLocationSections[sectionKey][normalized]);
+            }
+        }
+
+        function toggleBranchTypeAccordion(loc, typeKey) {
+            const normalizedLoc = normalizeLocation(loc);
+            const key = String(typeKey || "").trim().toLowerCase();
+            if (!openTypeAccordions[normalizedLoc]) openTypeAccordions[normalizedLoc] = {};
+            const nextState = !Boolean(openTypeAccordions[normalizedLoc][key]);
+            openTypeAccordions[normalizedLoc][key] = nextState;
+
+            const detailsEl = document.getElementById(`inv-type-details-${normalizedLoc}-${encodeURIComponent(key)}`);
+            if (detailsEl) {
+                detailsEl.classList.toggle('open', nextState);
             }
         }
 
@@ -1708,7 +1739,7 @@
             return app.inventory
                 .filter(i => normalizeLocation(i.location) === targetLoc && (parseInt(i.qty) || 0) < LOW_STOCK_THRESHOLD)
                 .sort((a, b) => {
-                    const tc = (a.type || "").localeCompare(b.type || "");
+                    const tc = normalizeProductType(a.type).localeCompare(normalizeProductType(b.type));
                     if (tc !== 0) return tc;
                     const dc = (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true });
                     if (dc !== 0) return dc;
@@ -1726,7 +1757,7 @@
                 const countLabel = lowItems.length === 1 ? '1 item' : `${lowItems.length} items`;
 
                 const rowsHtml = lowItems.length > 0
-                    ? lowItems.map(i => `<tr><td><b>${i.type}</b></td><td>${i.dimensions}</td><td>${i.thickness}</td><td style="color:var(--danger); font-weight:bold;">${i.qty}</td></tr>`).join('')
+                    ? lowItems.map(i => `<tr><td><b>${normalizeProductType(i.type)}</b></td><td>${i.dimensions}</td><td>${i.thickness}</td><td style="color:var(--danger); font-weight:bold;">${i.qty}</td></tr>`).join('')
                     : `<tr><td colspan="4" style="text-align:center; padding:18px; color:var(--text-muted);">No low stock items in ${loc}.</td></tr>`;
 
                 return `
@@ -1798,69 +1829,119 @@
             const isSearching = term.length > 0;
 
             const html = VALID_LOCATIONS.map(loc => {
-                const items = app.inventory
+                if (!openTypeAccordions[loc]) openTypeAccordions[loc] = {};
+
+                const branchItems = app.inventory
                     .filter(i => normalizeLocation(i.location) === loc)
                     .filter(i => {
                         if (!isSearching) return true;
-                        return (i.type || "").toLowerCase().includes(term) ||
+                        const cleanType = normalizeProductType(i.type).toLowerCase();
+                        return cleanType.includes(term) ||
                                (i.dimensions || "").toLowerCase().includes(term) ||
                                (i.thickness || "").toLowerCase().includes(term) ||
                                (i.length || "").toLowerCase().includes(term);
-                    })
-                    .sort((a, b) => {
-                        const typeCmp = (a.type || "").localeCompare(b.type || "");
-                        if (typeCmp !== 0) return typeCmp;
-                        const dimCmp = (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true });
-                        if (dimCmp !== 0) return dimCmp;
-                        return (a.thickness || "").localeCompare(b.thickness || "", undefined, { numeric: true });
                     });
 
-                const isOpen = isSearching ? items.length > 0 : Boolean(openLocationSections.inventory[loc]);
-                const badgeClass = isSearching && items.length > 0 ? 'badge badge-accent' : 'badge';
-                const cardClass = isSearching && items.length > 0 ? 'panel location-accordion has-matches' : 'panel location-accordion';
-                const countLabel = items.length === 1 ? '1 item' : `${items.length} items`;
+                // Group items inside this branch by normalized product type (case-insensitive)
+                const typeBuckets = {};
+                branchItems.forEach(item => {
+                    const cleanType = normalizeProductType(item.type) || "Uncategorized";
+                    const tKey = getProductTypeKey(cleanType) || "uncategorized";
+                    if (!typeBuckets[tKey]) {
+                        typeBuckets[tKey] = {
+                            typeKey: tKey,
+                            displayType: cleanType,
+                            items: []
+                        };
+                    }
+                    typeBuckets[tKey].items.push(item);
+                });
 
-                const rowsHtml = items.length > 0
-                    ? items.map(i => {
-                        const escapedType = (i.type || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-                        return `<tr>
-                            <td>
-                                <b>${i.type}</b>
-                                <button type="button" class="btn btn-outline btn-sm" style="margin-left:6px; padding:2px 7px; font-size:0.75rem;" title="Rename Product Type" onclick="renameProductType('${escapedType}')">✏️</button>
-                            </td>
-                            <td><b>${i.dimensions}</b></td>
-                            <td>${i.thickness} / ${i.length}</td>
-                            <td>${formatMoney(i.price)}</td>
-                            <td style="text-align:center;">${i.purchPrice ? '✅' : '-'}</td>
-                            <td style="color:${i.qty < LOW_STOCK_THRESHOLD ? 'var(--danger)' : 'inherit'}; font-weight:bold;">${i.qty}</td>
-                            <td><button class="btn btn-warning btn-sm" onclick="duplicateItem('${i.id}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="delItem('${i.id}')">Del</button></td>
-                        </tr>`;
+                const sortedTypes = Object.values(typeBuckets).sort((a, b) =>
+                    a.displayType.localeCompare(b.displayType, undefined, { sensitivity: "base" })
+                );
+
+                const isBranchOpen = isSearching ? branchItems.length > 0 : Boolean(openLocationSections.inventory[loc]);
+                const badgeClass = isSearching && branchItems.length > 0 ? 'badge badge-accent' : 'badge';
+                const cardClass = isSearching && branchItems.length > 0 ? 'panel location-accordion has-matches' : 'panel location-accordion';
+                const branchCountLabel = branchItems.length === 1 ? '1 item' : `${branchItems.length} items`;
+
+                const typesHtml = sortedTypes.length > 0
+                    ? sortedTypes.map(bucket => {
+                        const tKey = bucket.typeKey;
+                        const isTypeOpen = isSearching ? true : Boolean(openTypeAccordions[loc][tKey]);
+                        const typeItems = [...bucket.items].sort((a, b) => {
+                            const dimCmp = (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true });
+                            if (dimCmp !== 0) return dimCmp;
+                            const thickCmp = (a.thickness || "").localeCompare(b.thickness || "", undefined, { numeric: true });
+                            if (thickCmp !== 0) return thickCmp;
+                            return (a.length || "").localeCompare(b.length || "", undefined, { numeric: true });
+                        });
+
+                        const typeCountLabel = typeItems.length === 1 ? '1 item' : `${typeItems.length} items`;
+                        const safeLoc = loc.replace(/'/g, "\\'");
+                        const safeTypeKey = tKey.replace(/'/g, "\\'");
+                        const encodedTypeId = `inv-type-details-${loc}-${encodeURIComponent(tKey)}`;
+
+                        const rowsHtml = typeItems.map(i => `
+                            <tr>
+                                <td><b>${i.dimensions}</b></td>
+                                <td>${i.thickness} / ${i.length}</td>
+                                <td>${formatMoney(i.price)}</td>
+                                <td style="text-align:center;">${i.purchPrice ? '✅' : '-'}</td>
+                                <td style="color:${i.qty < LOW_STOCK_THRESHOLD ? 'var(--danger)' : 'inherit'}; font-weight:bold;">${i.qty}</td>
+                                <td><button class="btn btn-warning btn-sm" onclick="duplicateItem('${i.id}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="delItem('${i.id}')">Del</button></td>
+                            </tr>`).join('');
+
+                        return `
+                            <div class="nested-type-card">
+                                <div class="nested-type-header" onclick="toggleBranchTypeAccordion('${safeLoc}', '${safeTypeKey}')">
+                                    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                        <span style="font-weight:700; color:var(--primary);">📂 ${bucket.displayType}</span>
+                                        <span class="badge">${typeCountLabel}</span>
+                                    </div>
+                                    <div style="font-size:0.84rem; font-weight:600; color:var(--text-muted);">${isTypeOpen ? 'Hide ▲' : 'Show ▼'}</div>
+                                </div>
+                                <div id="${encodedTypeId}" class="group-details${isTypeOpen ? ' open' : ''}">
+                                    <div class="table-container" style="border:none; border-radius:0; box-shadow:none;">
+                                        <table>
+                                            <thead><tr><th>Dim</th><th>Thick/Len</th><th>Price</th><th style="text-align:center;">Cost Added</th><th>Qty</th><th>Actions</th></tr></thead>
+                                            <tbody>${rowsHtml}</tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>`;
                     }).join('')
-                    : `<tr><td colspan="7" style="text-align:center; padding:22px; color:var(--text-muted);">${isSearching ? `No matching products in ${loc}.` : `No products stored in ${loc} yet.`}</td></tr>`;
+                    : `<div style="padding:22px; text-align:center; color:var(--text-muted);">${isSearching ? `No matching products in ${loc}.` : `No products stored in ${loc} yet.`}</div>`;
 
                 return `
                     <div class="${cardClass}" style="padding:0; overflow:hidden; margin-bottom:20px;">
                         <div class="group-header" onclick="toggleLocationAccordion('inventory', '${loc}')">
                             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                                 <span style="font-weight:700; font-size:1.05rem; color:var(--primary);">📍 ${loc}</span>
-                                <span class="${badgeClass}">${countLabel}</span>
+                                <span class="${badgeClass}">${branchCountLabel}</span>
                             </div>
-                            <div style="font-size:0.88rem; font-weight:600; color:var(--text-muted);">${isOpen ? 'Hide ▲' : 'Show ▼'}</div>
+                            <div style="font-size:0.88rem; font-weight:600; color:var(--text-muted);">${isBranchOpen ? 'Hide ▲' : 'Show ▼'}</div>
                         </div>
-                        <div id="inventory-loc-details-${loc}" class="group-details${isOpen ? ' open' : ''}">
-                            <div class="table-container" style="border:none; border-radius:0; box-shadow:none;">
-                                <table>
-                                    <thead><tr><th>Type</th><th>Dim</th><th>Thick/Len</th><th>Price</th><th style="text-align:center;">Cost Added</th><th>Qty</th><th>Actions</th></tr></thead>
-                                    <tbody>${rowsHtml}</tbody>
-                                </table>
-                            </div>
+                        <div id="inventory-loc-details-${loc}" class="group-details${isBranchOpen ? ' open' : ''}">
+                            ${typesHtml}
                         </div>
                     </div>`;
             }).join('');
 
             document.getElementById('inventory-container').innerHTML = html;
-            const types = [...new Set(app.inventory.map(i => i.type))].sort(); document.getElementById('list-types').innerHTML = types.map(t=>`<option value="${t}">`).join('');
-            const dims = [...new Set(app.inventory.map(i => i.dimensions))].sort(); document.getElementById('list-dims').innerHTML = dims.map(d=>`<option value="${d}">`).join('');
+
+            const uniqueTypeMap = {};
+            app.inventory.forEach(i => {
+                const cleanT = normalizeProductType(i.type);
+                const keyT = getProductTypeKey(cleanT);
+                if (cleanT && !uniqueTypeMap[keyT]) uniqueTypeMap[keyT] = cleanT;
+            });
+            const types = Object.values(uniqueTypeMap).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+            document.getElementById('list-types').innerHTML = types.map(t => `<option value="${t}">`).join('');
+
+            const dims = [...new Set(app.inventory.map(i => (i.dimensions || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+            document.getElementById('list-dims').innerHTML = dims.map(d => `<option value="${d}">`).join('');
         }
 
         function renderSalesHistory() {
@@ -2098,7 +2179,7 @@
                 const countLabel = items.length === 1 ? '1 item' : `${items.length} items`;
 
                 const rowsHtml = items.length > 0
-                    ? items.map(i => `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td style="font-weight:bold;">${i.qty}</td></tr>`).join('')
+                    ? items.map(i => `<tr><td>${normalizeProductType(i.type)} ${i.dimensions} (${i.thickness})</td><td style="font-weight:bold;">${i.qty}</td></tr>`).join('')
                     : `<tr><td colspan="2" style="text-align:center; padding:20px; color:var(--text-muted);">No stock recorded in ${loc}.</td></tr>`;
 
                 return `
@@ -2144,7 +2225,7 @@
                         locTotalVal += val;
                         locTotalProfit += profit;
                         return `<tr>
-                            <td>${i.type} ${i.dimensions} (${i.thickness})</td>
+                            <td>${normalizeProductType(i.type)} ${i.dimensions} (${i.thickness})</td>
                             <td>${formatMoney(i.purchPrice || 0)}</td>
                             <td>${formatMoney(i.price)}</td>
                             <td>${i.qty}</td>
@@ -2197,7 +2278,7 @@
             document.getElementById('btn-submit-item').innerText = 'Save Changes';
             document.getElementById('btn-submit-item').className = 'btn btn-warning';
 
-            document.getElementById('item-type').value = item.type; 
+            document.getElementById('item-type').value = normalizeProductType(item.type); 
             document.getElementById('item-dim').value = item.dimensions; 
             document.getElementById('item-thick').value = item.thickness; 
             document.getElementById('item-len').value = item.length; 
@@ -2210,7 +2291,8 @@
 
         document.getElementById('add-item-form').addEventListener('submit', e => {
             e.preventDefault();
-            const type = document.getElementById('item-type').value.trim();
+            const type = normalizeProductType(document.getElementById('item-type').value);
+            const typeKey = getProductTypeKey(type);
             const dim = document.getElementById('item-dim').value.trim();
             const thick = document.getElementById('item-thick').value.trim() || '-';
             const len = document.getElementById('item-len').value.trim() || '-';
@@ -2226,13 +2308,15 @@
             const qty = parseInt(document.getElementById('item-qty').value);
 
             openLocationSections.inventory[loc] = true;
+            if (!openTypeAccordions[loc]) openTypeAccordions[loc] = {};
+            if (typeKey) openTypeAccordions[loc][typeKey] = true;
 
             if (editingItemId) {
                 const targetItem = app.inventory.find(i => i.id == editingItemId);
                 if (targetItem) {
                     const duplicateTarget = app.inventory.find(i =>
                         String(i.id) !== String(targetItem.id) &&
-                        (i.type||"").trim().toLowerCase()===type.toLowerCase() &&
+                        getProductTypeKey(i.type)===typeKey &&
                         (i.dimensions||"").trim().toLowerCase()===dim.toLowerCase() &&
                         (i.thickness||"-").trim().toLowerCase()===thick.toLowerCase() &&
                         (i.length||"-").trim().toLowerCase()===len.toLowerCase() &&
@@ -2240,6 +2324,7 @@
                     );
 
                     if (duplicateTarget) {
+                        duplicateTarget.type = type;
                         duplicateTarget.qty += (isNaN(qty) ? 0 : qty);
                         duplicateTarget.price = price;
                         if (!isNaN(purchPrice)) {
@@ -2265,7 +2350,7 @@
             }
             
             const exist = app.inventory.find(i =>
-                (i.type||"").trim().toLowerCase()===type.toLowerCase() &&
+                getProductTypeKey(i.type)===typeKey &&
                 (i.dimensions||"").trim().toLowerCase()===dim.toLowerCase() &&
                 (i.thickness||"-").trim().toLowerCase()===thick.toLowerCase() &&
                 (i.length||"-").trim().toLowerCase()===len.toLowerCase() &&
@@ -2771,7 +2856,7 @@
             renderWorkerReport();
             renderAdminReport();
             
-            window.dropdownOpts = `<option value="">-- Select --</option>` + app.inventory.map(i => `<option value="${i.id}">${i.type} ${i.dimensions} (${i.thickness}) — ${normalizeLocation(i.location)} (${i.qty})</option>`).join('');
+            window.dropdownOpts = `<option value="">-- Select --</option>` + app.inventory.map(i => `<option value="${i.id}">${normalizeProductType(i.type)} ${i.dimensions} (${i.thickness}) — ${normalizeLocation(i.location)} (${i.qty})</option>`).join('');
             
             document.querySelectorAll('.sale-item-row').forEach(row => {
                 updateSaleRowProductOptions(row);
@@ -3006,7 +3091,7 @@
             document.getElementById('cancel-btn').style.display = 'none';
         }
         function wipeData() { if(confirm("Delete ALL data?")) { app = { inventory: [], sales: [], purchases: [], loans: [], transfers: [] }; saveToCloud(); } }
-        function exportCSV() { let csv = "Type,Dim,Thick,Len,Location,Price,Qty,Total\n" + app.inventory.map(i => `${i.type},${i.dimensions},${i.thickness},${i.length},${normalizeLocation(i.location)},${i.price},${i.qty},${i.price*i.qty}`).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = 'Stock.csv'; a.click(); }
+        function exportCSV() { let csv = "Type,Dim,Thick,Len,Location,Price,Qty,Total\n" + app.inventory.map(i => `${normalizeProductType(i.type)},${i.dimensions},${i.thickness},${i.length},${normalizeLocation(i.location)},${i.price},${i.qty},${i.price*i.qty}`).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = 'Stock.csv'; a.click(); }
 
         // --- BACKUP & RESTORE FUNCTIONS ---
         function exportDatabaseJSON() {
@@ -3062,7 +3147,7 @@
                 : app.inventory
                     .filter(i => i.qty < LOW_STOCK_THRESHOLD)
                     .sort((a, b) => {
-                        const typeCmp = (a.type || "").localeCompare(b.type || "");
+                        const typeCmp = normalizeProductType(a.type).localeCompare(normalizeProductType(b.type));
                         if (typeCmp !== 0) return typeCmp;
                         const dimCmp = (a.dimensions || "").localeCompare(b.dimensions || "", undefined, { numeric: true });
                         if (dimCmp !== 0) return dimCmp;
@@ -3080,7 +3165,7 @@
 
             const rows = lowItems.map(i => {
                 const suggestedOrder = Math.max(0, LOW_STOCK_THRESHOLD - i.qty);
-                return `<tr><td>${i.type}</td><td>${i.dimensions}</td><td>${i.thickness} / ${i.length || '-'}</td><td>${normalizeLocation(i.location)}</td><td style="font-weight:bold; color:#b91c1c;">${i.qty}</td><td>${suggestedOrder}</td></tr>`;
+                return `<tr><td>${normalizeProductType(i.type)}</td><td>${i.dimensions}</td><td>${i.thickness} / ${i.length || '-'}</td><td>${normalizeLocation(i.location)}</td><td style="font-weight:bold; color:#b91c1c;">${i.qty}</td><td>${suggestedOrder}</td></tr>`;
             }).join('');
 
             const titleSuffix = hasLocFilter ? ` — ${targetLoc}` : '';
@@ -3193,7 +3278,7 @@
             const totalQty = items.reduce((sum, i) => sum + (parseInt(i.qty) || 0), 0);
 
             const rows = items.length > 0
-                ? items.map(i => `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td>${i.qty}</td></tr>`).join('')
+                ? items.map(i => `<tr><td>${normalizeProductType(i.type)} ${i.dimensions} (${i.thickness})</td><td>${i.qty}</td></tr>`).join('')
                 : `<tr><td colspan="2" style="text-align:center;">No stock recorded in ${targetLoc}.</td></tr>`;
 
             document.getElementById('print-area').innerHTML = `
@@ -3232,7 +3317,7 @@
                     totalVal += val;
                     totalProfit += profit;
                     return `<tr>
-                        <td>${i.type} ${i.dimensions} (${i.thickness})</td>
+                        <td>${normalizeProductType(i.type)} ${i.dimensions} (${i.thickness})</td>
                         <td>${formatMoney(i.purchPrice || 0)}</td>
                         <td>${formatMoney(i.price)}</td>
                         <td>${i.qty}</td>
@@ -3279,7 +3364,7 @@
                     locProfit += profit;
                     totalVal += val;
                     totalProfit += profit;
-                    return `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td>${loc}</td><td>${formatMoney(i.purchPrice || 0)}</td><td>${formatMoney(i.price)}</td><td>${i.qty}</td><td style="text-align:right;">${formatMoney(val)}</td><td style="text-align:right; color:green;">${formatMoney(profit)}</td></tr>`;
+                    return `<tr><td>${normalizeProductType(i.type)} ${i.dimensions} (${i.thickness})</td><td>${loc}</td><td>${formatMoney(i.purchPrice || 0)}</td><td>${formatMoney(i.price)}</td><td>${i.qty}</td><td style="text-align:right;">${formatMoney(val)}</td><td style="text-align:right; color:green;">${formatMoney(profit)}</td></tr>`;
                 }).join('');
                 return `<tr class="report-group-row"><td colspan="7">📍 ${loc} (Value: ${formatMoney(locVal)} | Profit: ${formatMoney(locProfit)})</td></tr>` + itemRows;
             }).join('');
@@ -3291,7 +3376,7 @@
             const date = new Date().toLocaleDateString();
             const rows = REPORT_LOCATIONS_ORDER.map(loc => {
                 const items = getSortedInventoryForLocation(loc);
-                const itemRows = items.map(i => `<tr><td>${i.type} ${i.dimensions} (${i.thickness})</td><td>${loc}</td><td>${i.qty}</td></tr>`).join('');
+                const itemRows = items.map(i => `<tr><td>${normalizeProductType(i.type)} ${i.dimensions} (${i.thickness})</td><td>${loc}</td><td>${i.qty}</td></tr>`).join('');
                 return `<tr class="report-group-row"><td colspan="3">📍 ${loc}</td></tr>` + itemRows;
             }).join('');
             document.getElementById('print-area').innerHTML = `<div class="report-box"><div class="report-header"><h2>BIRHAN STEEL</h2><h3>Current Stock Report (Worker)</h3><p>Generated: ${date}</p></div><table class="report-table"><thead><tr><th>Product</th><th>Location</th><th>Qty</th></tr></thead><tbody>${rows}</tbody></table></div>`;
