@@ -1581,6 +1581,7 @@
 
         function renameProductType(oldType) {
             const cleanOld = normalizeProductType(oldType);
+            const oldKey = getProductTypeKey(cleanOld);
             const input = prompt(`Rename product type "${cleanOld}" to:`, cleanOld);
             if (input === null) return;
             const newType = normalizeProductType(input);
@@ -1588,17 +1589,28 @@
                 alert("Product type cannot be blank.");
                 return;
             }
-            if (newType === cleanOld) return;
+            const newKey = getProductTypeKey(newType);
+            if (newType === cleanOld && newKey === oldKey) return;
 
             let updatedCount = 0;
             app.inventory.forEach(item => {
-                if (getProductTypeKey(item.type) === getProductTypeKey(cleanOld)) {
+                if (getProductTypeKey(item.type) === oldKey) {
                     item.type = newType;
                     updatedCount++;
                 }
             });
 
             if (updatedCount > 0) {
+                VALID_LOCATIONS.forEach(loc => {
+                    if (openTypeAccordions[loc] && Object.prototype.hasOwnProperty.call(openTypeAccordions[loc], oldKey)) {
+                        const wasOpen = Boolean(openTypeAccordions[loc][oldKey]);
+                        delete openTypeAccordions[loc][oldKey];
+                        if (wasOpen) {
+                            openTypeAccordions[loc][newKey] = true;
+                        }
+                    }
+                });
+
                 if (editingItemId) {
                     const editingItem = app.inventory.find(i => i.id == editingItemId);
                     if (editingItem) {
@@ -1881,6 +1893,7 @@
                         const typeCountLabel = typeItems.length === 1 ? '1 item' : `${typeItems.length} items`;
                         const safeLoc = loc.replace(/'/g, "\\'");
                         const safeTypeKey = tKey.replace(/'/g, "\\'");
+                        const escapedDisplayType = bucket.displayType.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
                         const encodedTypeId = `inv-type-details-${loc}-${encodeURIComponent(tKey)}`;
 
                         const rowsHtml = typeItems.map(i => `
@@ -1900,7 +1913,10 @@
                                         <span style="font-weight:700; color:var(--primary);">📂 ${bucket.displayType}</span>
                                         <span class="badge">${typeCountLabel}</span>
                                     </div>
-                                    <div style="font-size:0.84rem; font-weight:600; color:var(--text-muted);">${isTypeOpen ? 'Hide ▲' : 'Show ▼'}</div>
+                                    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                        <button type="button" class="btn btn-outline btn-sm" title="Rename Product Type" onclick="event.stopPropagation(); renameProductType('${escapedDisplayType}')">✏️ Edit</button>
+                                        <span style="font-size:0.84rem; font-weight:600; color:var(--text-muted);">${isTypeOpen ? 'Hide ▲' : 'Show ▼'}</span>
+                                    </div>
                                 </div>
                                 <div id="${encodedTypeId}" class="group-details${isTypeOpen ? ' open' : ''}">
                                     <div class="table-container" style="border:none; border-radius:0; box-shadow:none;">
@@ -2324,7 +2340,6 @@
                     );
 
                     if (duplicateTarget) {
-                        duplicateTarget.type = type;
                         duplicateTarget.qty += (isNaN(qty) ? 0 : qty);
                         duplicateTarget.price = price;
                         if (!isNaN(purchPrice)) {
